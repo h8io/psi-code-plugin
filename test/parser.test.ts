@@ -1,0 +1,178 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { bracketed, keyPath, ownTag, replaces, textOf } from "../src/parser/elements.ts";
+import { parse } from "../src/parser/parser.ts";
+import { E, type Child, type Node } from "../src/parser/tree.ts";
+import { corpus } from "./corpus.ts";
+
+/** The tree as psi-idea-plugin's ParserTest prints it. */
+function outline(text: string): string {
+  const out: string[] = [];
+  const walk = (node: Node, depth: number) => {
+    let line: string | undefined;
+    switch (node.type) {
+      case E.FIELD: {
+        const path = keyPath(node);
+        const tag = ownTag(text, node);
+        line =
+          "field " +
+          (path === undefined ? "" : textOf(text, path)) +
+          (replaces(node) ? " :=" : "") +
+          (tag === undefined ? "" : " @" + tag);
+        break;
+      }
+      case E.MAP:
+        line = bracketed(node) ? "{map}" : "map";
+        break;
+      case E.SEQUENCE:
+        line = bracketed(node) ? "[seq]" : "seq";
+        break;
+      case E.ELEMENT:
+        line = "-";
+        break;
+      case E.SCALAR:
+        line = "scalar " + textOf(text, node).split("\n")[0];
+        break;
+      case E.INJECTION:
+        line = "inject " + textOf(text, node);
+        break;
+    }
+    const next = line === undefined ? depth : depth + 1;
+    if (line !== undefined) out.push("  ".repeat(depth) + line);
+    if (node.type !== E.INJECTION) for (const child of node.children) if (child.kind === "node") walk(child, next);
+  };
+  walk(parse(text).root, 0);
+  return out.join("\n");
+}
+
+function dedent(s: string): string {
+  const lines = s.replace(/^\n/, "").replace(/\n\s*$/, "").split("\n");
+  const indent = Math.min(...lines.filter((l) => l.trim() !== "").map((l) => l.match(/^ */)![0].length));
+  return lines.map((l) => l.slice(indent)).join("\n");
+}
+
+test("braced and indented", () => {
+  const text = dedent(`
+    server:
+      host: example.com
+      ports:
+        - 80
+        - 443
+      tls { enabled: true, protocols: [TLSv1.3] }
+    a.b := @t x
+  `);
+  assert.equal(
+    outline(text),
+    dedent(`
+      field server
+        map
+          field host
+            scalar example.com
+          field ports
+            seq
+              -
+                scalar 80
+              -
+                scalar 443
+          field tls
+            {map}
+              field enabled
+                scalar true
+              field protocols
+                [seq]
+                  scalar TLSv1.3
+      field a.b := @t
+        scalar x
+    `),
+  );
+});
+
+test("maps as elements", () => {
+  const text = dedent(`
+    servers:
+      - host: a
+        port: 1
+      - host: b
+    top: 1
+  `);
+  assert.equal(
+    outline(text),
+    dedent(`
+      field servers
+        seq
+          -
+            map
+              field host
+                scalar a
+              field port
+                scalar 1
+          -
+            map
+              field host
+                scalar b
+      field top
+        scalar 1
+    `),
+  );
+});
+
+test("injections and directives", () => {
+  assert.equal(
+    outline('#include(file: "x")*\nb { $a*, x: 3 }\nc: [$d*, e]'),
+    dedent(`
+      inject #include(file: "x")*
+      field b
+        {map}
+          inject $a*
+          field x
+            scalar 3
+      field c
+        [seq]
+          inject $d*
+          scalar e
+    `),
+  );
+});
+
+test("a brace closes the blocks indented inside it", () => {
+  assert.equal(
+    outline("a {\n  b:\n    c: 1 }\nd: 2"),
+    dedent(`
+      field a
+        {map}
+          field b
+            map
+              field c
+                scalar 1
+      field d
+        scalar 2
+    `),
+  );
+});
+
+/** Every significant token of the text, once, in order, from the tree's leaves. */
+function leaves(node: Node): Child[] {
+  return node.children.flatMap((c) => (c.kind === "node" ? leaves(c) : [c]));
+}
+
+function checkWhole(name: string, text: string) {
+  const parsed = parse(text);
+  const significant = parsed.tokens.filter((t) => t.type !== "WHITE_SPACE" && !t.type.endsWith("COMMENT"));
+  assert.deepEqual(
+    leaves(parsed.root).map((l) => [l.type, l.start, l.end]),
+    significant.map((t) => [t.type, t.start, t.end]),
+    name,
+  );
+  assert.equal(parsed.root.start, 0, name);
+  assert.equal(parsed.root.end, text.length, name);
+}
+
+test("every source of the corpus gives a tree holding all of its tokens", () => {
+  for (const [name, text] of corpus()) checkWhole(name, text);
+});
+
+test("broken input still parses", () => {
+  for (const text of ["a:", "{", "}", "]", "a: [", "a: {b: ", "#x(", "- ", "a:\n  - x\n b: 1", '"""\nabc', "`a", ""]) {
+    checkWhole(JSON.stringify(text), text);
+  }
+});

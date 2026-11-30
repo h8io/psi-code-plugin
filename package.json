@@ -1,0 +1,85 @@
+{
+  "name": "psi",
+  "displayName": "Psi Configuration",
+  "description": "Ψ (Psi), the configuration format of cfg: highlighting, the loader's own syntax errors, outline, folding, go to the key a substitution refers to, completion",
+  "version": "0.0.0",
+  "type": "module",
+  "publisher": "h8io",
+  "license": "Apache-2.0",
+  "homepage": "https://cfg.h8.io/psi/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/h8io/psi-code-plugin.git"
+  },
+  "bugs": "https://github.com/h8io/psi-code-plugin/issues",
+  "icon": "images/psi.png",
+  "categories": ["Programming Languages", "Linters"],
+  "keywords": ["psi", "ψ", "config", "configuration", "cfg", "hocon", "yaml"],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./dist/extension.cjs",
+  "browser": "./dist/web/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "psi",
+        "aliases": ["Ψ (Psi)", "Psi", "psi"],
+        "extensions": [".psi", ".ψ", ".Ψ"],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./images/psi.svg",
+          "dark": "./images/psi.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "psi",
+        "scopeName": "source.psi",
+        "path": "./syntaxes/psi.tmLanguage.json"
+      }
+    ],
+    "semanticTokenTypes": [
+      { "id": "psiScalar", "superType": "string", "description": "An unquoted scalar" },
+      { "id": "psiNull", "superType": "number", "description": "null, the one reserved word" },
+      { "id": "psiSubstitution", "superType": "keyword", "description": "What a substitution is written with: $, ${, ?, ;, }" },
+      { "id": "psiSpread", "superType": "keyword", "description": "The * that spreads a substitution or a directive" },
+      { "id": "psiEscape", "superType": "string", "description": "An escape in a string or a quoted key" }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "psi",
+        "scopes": {
+          "property": ["support.type.property-name.psi"],
+          "psiScalar": ["string.unquoted.psi"],
+          "psiNull": ["constant.language.null.psi"],
+          "psiSubstitution": ["punctuation.definition.template-expression.begin.psi"],
+          "psiSpread": ["keyword.operator.spread.psi"],
+          "psiEscape": ["constant.character.escape.psi"],
+          "decorator": ["storage.type.annotation.psi"],
+          "keyword": ["keyword.control.directive.psi"],
+          "variable": ["variable.other.psi"],
+          "function": ["entity.name.function.formatter.psi"]
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "check": "tsc -p .",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "package": "node esbuild.mjs --production && vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@h8io/psi": "0.5.1",
+    "@types/node": "24.19.4",
+    "@types/vscode": "1.90.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "ovsx": "1.4.0",
+    "typescript": "7.0.2",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.3.2"
+  }
+}

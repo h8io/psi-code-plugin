@@ -1,0 +1,10 @@
+# What the .vsix leaves out: the extension is bundled into dist/, so sources, tests and node_modules stay behind
+**
+!dist/extension.cjs
+!dist/web/extension.js
+!images/**
+!syntaxes/**
+!language-configuration.json
+!package.json
+!README.md
+!LICENSE

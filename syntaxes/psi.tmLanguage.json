@@ -1,0 +1,320 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Psi",
+  "scopeName": "source.psi",
+  "comment": "The colours before the extension's semantic tokens come, and in themes that take none. A line at a time, as TextMate reads: a key is told from a value by what follows it on its line, as the lexer tells it.",
+  "patterns": [
+    {
+      "include": "#item"
+    }
+  ],
+  "repository": {
+    "item": {
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#text-block"
+        },
+        {
+          "include": "#raw-text-block"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#raw-string"
+        },
+        {
+          "include": "#key-path"
+        },
+        {
+          "include": "#separator"
+        },
+        {
+          "include": "#dash"
+        },
+        {
+          "include": "#tag"
+        },
+        {
+          "include": "#directive"
+        },
+        {
+          "include": "#substitution"
+        },
+        {
+          "include": "#spread"
+        },
+        {
+          "include": "#null"
+        },
+        {
+          "include": "#punctuation"
+        },
+        {
+          "include": "#scalar"
+        }
+      ]
+    },
+    "comment": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.psi",
+          "match": "//.*$"
+        },
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.psi",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "patterns": [
+        {
+          "include": "#block-comment"
+        }
+      ]
+    },
+    "key-path": {
+      "comment": "Keys joined by dots, followed by `:` or `:=` and whitespace or the end of the line, or by `{`.",
+      "match": "(?<![^\\s{\\[(,])((?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)(?:\\.(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`))*)(?=[ \\t]*(?::=?(?:\\s|$)|\\{))",
+      "captures": {
+        "1": {
+          "patterns": [
+            {
+              "name": "punctuation.separator.dot.psi",
+              "match": "\\."
+            },
+            {
+              "name": "support.type.property-name.psi",
+              "match": "`(?:[^`\\\\]|\\\\.)*`",
+              "captures": {
+                "0": {
+                  "patterns": [
+                    {
+                      "include": "#escape"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "name": "support.type.property-name.psi",
+              "match": "[^.`]+"
+            }
+          ]
+        }
+      }
+    },
+    "separator": {
+      "match": ":=?(?=\\s|$)",
+      "name": "punctuation.separator.key-value.psi"
+    },
+    "dash": {
+      "match": "(?<![^\\s\\[,])-(?=\\s|$)",
+      "name": "punctuation.definition.list.begin.psi"
+    },
+    "tag": {
+      "match": "@(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)?",
+      "name": "storage.type.annotation.psi"
+    },
+    "directive": {
+      "match": "#(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)?",
+      "name": "keyword.control.directive.psi"
+    },
+    "spread": {
+      "match": "(?<=[})\\p{L}\\p{Nd}_`\\]-])\\*",
+      "name": "keyword.operator.spread.psi"
+    },
+    "null": {
+      "match": "(?<![^\\s:\\[,(])null(?=$|[\\s,\\]})])",
+      "name": "constant.language.null.psi"
+    },
+    "punctuation": {
+      "patterns": [
+        {
+          "match": "[{}]",
+          "name": "punctuation.section.braces.psi"
+        },
+        {
+          "match": "[\\[\\]]",
+          "name": "punctuation.section.brackets.psi"
+        },
+        {
+          "match": "[()]",
+          "name": "punctuation.section.parens.psi"
+        },
+        {
+          "match": ",",
+          "name": "punctuation.separator.comma.psi"
+        }
+      ]
+    },
+    "scalar": {
+      "comment": "An unquoted scalar, to whitespace, `,`, `]`, `}` or `)`; a substitution in it has its own colours.",
+      "begin": "(?=[^\\s,\\]})])",
+      "end": "(?=[\\s,\\]})])|$",
+      "name": "string.unquoted.psi",
+      "patterns": [
+        {
+          "include": "#substitution"
+        }
+      ]
+    },
+    "path": {
+      "patterns": [
+        {
+          "name": "variable.other.psi",
+          "match": "[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\]|\\\\.)*`"
+        },
+        {
+          "name": "variable.other.psi",
+          "match": "\\[-?[0-9]+\\]"
+        },
+        {
+          "name": "punctuation.separator.dot.psi",
+          "match": "\\."
+        }
+      ]
+    },
+    "substitution": {
+      "comment": "In an unquoted scalar every $ opens a substitution; in quotes only ${ does.",
+      "patterns": [
+        {
+          "include": "#braced-substitution"
+        },
+        {
+          "include": "#bare-substitution"
+        }
+      ]
+    },
+    "escape": {
+      "match": "\\\\(?:u[0-9a-fA-F]{0,4}|.)",
+      "name": "constant.character.escape.psi"
+    },
+    "string": {
+      "name": "string.quoted.double.psi",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "include": "#escape"
+        },
+        {
+          "include": "#braced-substitution"
+        }
+      ]
+    },
+    "raw-string": {
+      "name": "string.quoted.single.psi",
+      "begin": "'",
+      "end": "'|$",
+      "patterns": [
+        {
+          "match": "\\\\['\\\\]",
+          "name": "constant.character.escape.psi"
+        }
+      ]
+    },
+    "braced-substitution": {
+      "comment": "${path}, ${?path; formatter(…)}",
+      "begin": "\\$\\{\\??",
+      "end": "\\}|$",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.begin.psi"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.end.psi"
+        }
+      },
+      "contentName": "meta.embedded.substitution.psi",
+      "patterns": [
+        {
+          "begin": ";",
+          "end": "(?=\\})|$",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.separator.formatter.psi"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\G\\s*([\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\]|\\\\.)*`)",
+              "captures": {
+                "1": {
+                  "name": "entity.name.function.formatter.psi"
+                }
+              }
+            },
+            {
+              "include": "#string"
+            },
+            {
+              "include": "#raw-string"
+            }
+          ]
+        },
+        {
+          "include": "#path"
+        }
+      ]
+    },
+    "text-block": {
+      "name": "string.quoted.triple.psi",
+      "begin": "(\"\"\")(.*)$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.annotation.marker.psi"
+        }
+      },
+      "end": "\"\"\"\"*",
+      "patterns": [
+        {
+          "include": "#escape"
+        },
+        {
+          "include": "#braced-substitution"
+        }
+      ]
+    },
+    "raw-text-block": {
+      "name": "string.quoted.triple.raw.psi",
+      "begin": "(''')(.*)$",
+      "beginCaptures": {
+        "2": {
+          "name": "storage.type.annotation.marker.psi"
+        }
+      },
+      "end": "''''*",
+      "patterns": [
+        {
+          "match": "\\\\['\\\\]",
+          "name": "constant.character.escape.psi"
+        }
+      ]
+    },
+    "bare-substitution": {
+      "comment": "$path, $?path",
+      "match": "(\\$\\??)((?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)(?:\\.(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)|\\[-?[0-9]+\\])*)",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.template-expression.begin.psi"
+        },
+        "2": {
+          "patterns": [
+            {
+              "include": "#path"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
