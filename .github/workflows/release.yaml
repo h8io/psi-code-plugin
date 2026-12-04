@@ -8,8 +8,8 @@ on:
 permissions:
   contents: write
 
-# The steps follow psi-idea-plugin's release: a GitHub release with the package, then a job for each registry, each of which
-# can be rerun alone and uploads these very bytes.
+# The steps follow psi-idea-plugin's release: a GitHub release with the package, then a job of its own that publishes these
+# very bytes to the Marketplace and can be rerun alone.
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -82,22 +82,3 @@ jobs:
           fi
           npx --yes @vscode/vsce@4.1.1 publish --packagePath psi-*.vsix
 
-  open-vsx:
-    needs: release
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: extension
-      - name: Publish to Open VSX
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          if [ -z "$OVSX_PAT" ]; then
-            echo "The secret OVSX_PAT is missing" >&2
-            exit 1
-          fi
-          npx --yes ovsx@1.4.0 publish psi-*.vsix

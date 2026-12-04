@@ -3,8 +3,7 @@
 [![build](https://github.com/h8io/psi-code-plugin/actions/workflows/build.yaml/badge.svg)](https://github.com/h8io/psi-code-plugin/actions/workflows/build.yaml)
 
 A VS Code extension for [Psi](https://cfg.h8.io/psi/), the configuration format of [cfg](https://github.com/h8io/cfg):
-files `.psi`, `.ψ` and `.Ψ`. It works in VSCodium and other editors that install from Open VSX too, and on the web
-(vscode.dev, github.dev): it needs no Java.
+files `.psi`, `.ψ` and `.Ψ`. It works on the web too (vscode.dev, github.dev): it needs no Java.
 
 ## Features
 
@@ -31,8 +30,8 @@ files `.psi`, `.ψ` and `.Ψ`. It works in VSCodium and other editors that insta
 
 ## Installing
 
-From the VS Code Marketplace or Open VSX, as `h8io.psi`. Or build it (below) and install the `.vsix` with
-*Extensions → ⋯ → Install from VSIX…*. It needs VS Code 1.90 or later.
+From the VS Code Marketplace, as `h8io.psi`. Or take the `.vsix` of a GitHub release, or build it (below), and install
+it with *Extensions → ⋯ → Install from VSIX…*; VSCodium takes it so as well. It needs VS Code 1.90 or later.
 
 ## Building
 
