@@ -66,19 +66,15 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # trusted publishing: the Marketplace takes GitHub's OIDC token for this repository and this file, release.yaml, as
+    # the publisher h8io allows them; no secret
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: extension
       - name: Publish to the VS Code Marketplace
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: |
-          if [ -z "$VSCE_PAT" ]; then
-            echo "The secret VSCE_PAT is missing" >&2
-            exit 1
-          fi
-          npx --yes @vscode/vsce@4.1.1 publish --packagePath psi-*.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath psi-*.vsix
 
