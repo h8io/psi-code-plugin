@@ -3,9 +3,12 @@ server.name: orders
 // the common indent is stripped, and what is deeper keeps the rest of its indent
 motd:
   """
-  Welcome to ${server.name}.
+  Welcome to {$server.name}.
     Mind the step.
   """
+
+// in quotes `${` is text, as the shell and Spring write it, and `{$` substitutes
+home: "${HOME}/{$server.name}"
 
 // raw: no substitutions, and backslashes as written
 script: '''

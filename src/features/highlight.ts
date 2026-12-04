@@ -1,5 +1,5 @@
 import * as Interpolation from "../lexer/interpolation.ts";
-import type { Range, Substitution } from "../lexer/interpolation.ts";
+import type { Call, Range, Substitution } from "../lexer/interpolation.ts";
 import * as Scan from "../lexer/scan.ts";
 import { T, type Token, type TokenType } from "../lexer/tokens.ts";
 
@@ -62,12 +62,15 @@ const COLOURS: Partial<Record<TokenType, [HighlightType, HighlightModifier[]]>> 
   [T.DOC_COMMENT]: ["comment", ["documentation"]],
 };
 
-/** A range inside a token and its colour; none for a dot of a path, which keeps the editor's, as punctuation does. */
+/**
+ * A range inside a token and its colour; none for what keeps the editor's: a dot of a path, and punctuation among a
+ * call's arguments, as outside quotes.
+ */
 type Part = [Range, HighlightType | undefined];
 
 /**
  * The colours of a source: each token's, and inside a token what psi-idea-plugin's `PsiCfgAnnotator` paints, the parts
- * of its substitutions, its escapes and a block's markers. Ranges do not overlap and come in order.
+ * of its substitutions and of its calls, its escapes and a block's markers. Ranges do not overlap and come in order.
  */
 export function highlights(text: string, tokens: readonly Token[]): Highlight[] {
   const out: Highlight[] = [];
@@ -76,9 +79,8 @@ export function highlights(text: string, tokens: readonly Token[]): Highlight[] 
     if (colour === undefined) continue;
     const [type, modifiers] = colour;
     const tokenText = text.slice(token.start, token.end);
-    const inner = parts(tokenText, token.type);
     let p = 0;
-    for (const [range, partType] of inner) {
+    for (const [range, partType] of parts(tokenText, token.type)) {
       if (p < range.start) out.push({ start: token.start + p, end: token.start + range.start, type, modifiers });
       if (partType !== undefined)
         out.push({ start: token.start + range.start, end: token.start + range.end, type: partType, modifiers: [] });
@@ -89,26 +91,37 @@ export function highlights(text: string, tokens: readonly Token[]): Highlight[] 
   return out;
 }
 
-/** What a token holds that has a colour of its own, in order, not overlapping. */
-function parts(text: string, type: TokenType): Part[] {
-  const found: Part[] = [];
+function overlaps(a: Range, b: Range): boolean {
+  return a.start < b.end && b.start < a.end;
+}
+
+/**
+ * What a token of type `type` holds that has a colour of its own, in order, not overlapping; the rest of it painted
+ * `base`, when given, for a token inside a call's arguments, which the token holding the call would paint otherwise.
+ */
+function parts(text: string, type: TokenType, base?: HighlightType): Part[] {
+  const own: Part[] = [];
   const blockMarkers = type === T.TEXT_BLOCK || type === T.RAW_TEXT_BLOCK ? Interpolation.markers(text) : undefined;
-  if (blockMarkers !== undefined) found.push([blockMarkers, "decorator"]);
-  for (const s of Interpolation.find(text, type)) found.push(...substitutionParts(text, s));
+  if (blockMarkers !== undefined) own.push([blockMarkers, "decorator"]);
+  for (const s of Interpolation.find(text, type, false)) own.push(...substitutionParts(text, s));
+  for (const call of Interpolation.calls(text, type)) own.push(...callParts(text, call));
   for (const escape of Interpolation.escapes(text, type)) {
-    if (blockMarkers === undefined || escape.end <= blockMarkers.start || escape.start >= blockMarkers.end)
-      found.push([escape, "psiEscape"]);
+    if (!own.some(([range]) => overlaps(range, escape))) own.push([escape, "psiEscape"]);
   }
-  found.sort((a, b) => a[0].start - b[0].start);
-  // an escape inside a substitution's string argument: the substitution's part wins
+  own.sort((a, b) => a[0].start - b[0].start);
+  return base === undefined ? own : filled(own, { start: 0, end: text.length }, base);
+}
+
+/** `parts` within `range`, the gaps between them painted `type`. */
+function filled(parts: readonly Part[], range: Range, type: HighlightType): Part[] {
   const out: Part[] = [];
-  let end = 0;
-  for (const part of found) {
-    if (part[0].start >= end) {
-      out.push(part);
-      end = part[0].end;
-    }
+  let p = range.start;
+  for (const part of parts) {
+    if (p < part[0].start) out.push([{ start: p, end: part[0].start }, type]);
+    out.push(part);
+    p = part[0].end;
   }
+  if (p < range.end) out.push([{ start: p, end: range.end }, type]);
   return out;
 }
 
@@ -125,25 +138,37 @@ export function substitutionParts(text: string, s: Substitution): Part[] {
     }
     own.push([step.range, "variable"]);
   });
-  if (s.formatter !== undefined) {
-    own.push([s.formatter, "function"]);
-    const end = s.range.end;
-    let q = s.formatter.end;
-    while (q < end) {
-      const e = text[q] === '"' ? Scan.string(text, q + 1, end) : text[q] === "'" ? Scan.rawString(text, q + 1, end) : -1;
-      if (e > q) {
-        own.push([{ start: q, end: e }, "string"]);
-        q = e;
-      } else q++;
-    }
+  if (s.formatter !== undefined) own.push(...formatterParts(text, s.formatter, s.range.end));
+  return filled(own, s.range, "psiSubstitution");
+}
+
+/**
+ * A call in quotes: `#name` a directive's colour, its arguments as tokens coloured as outside quotes, its formatter as a
+ * substitution's; its braces and the rest what a substitution is written with.
+ */
+export function callParts(text: string, call: Call): Part[] {
+  const own: Part[] = [[call.directive, "keyword"]];
+  if (call.arguments !== undefined) {
+    Interpolation.inside(text, call.arguments, (token, type, at) => {
+      const colour = COLOURS[type];
+      const inner: Part[] = colour === undefined ? [[{ start: 0, end: token.length }, undefined]] : parts(token, type, colour[0]);
+      for (const [range, partType] of inner) own.push([{ start: range.start + at, end: range.end + at }, partType]);
+    });
   }
-  const out: Part[] = [];
-  let p = s.range.start;
-  for (const [range, type] of own) {
-    if (p < range.start) out.push([{ start: p, end: range.start }, "psiSubstitution"]);
-    out.push([range, type]);
-    p = range.end;
+  if (call.formatter !== undefined) own.push(...formatterParts(text, call.formatter, call.range.end));
+  return filled(own, call.range, "psiSubstitution");
+}
+
+/** A formatter's name, and the strings among its arguments up to `end`. */
+function formatterParts(text: string, name: Range, end: number): Part[] {
+  const own: Part[] = [[name, "function"]];
+  let q = name.end;
+  while (q < end) {
+    const e = text[q] === '"' ? Scan.string(text, q + 1, end) : text[q] === "'" ? Scan.rawString(text, q + 1, end) : -1;
+    if (e > q) {
+      own.push([{ start: q, end: e }, "string"]);
+      q = e;
+    } else q++;
   }
-  if (p < s.range.end) out.push([{ start: p, end: s.range.end }, "psiSubstitution"]);
-  return out;
+  return own;
 }

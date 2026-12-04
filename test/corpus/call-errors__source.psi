@@ -1,0 +1,10 @@
+// a call in a string gives text: it injects nothing, with a formatter or without
+marked: "{#env(name: "HOME")*}"
+formatted: "{#env(name: "HOME")*; join(",")}"
+
+// what it gives must be a scalar, unless it is formatted: `#prop` gives a map for a name with properties under it and
+// no value of its own
+java: "{#prop(name: "java.specification")}"
+
+// and it must be a directive the loader knows
+unknown: "{#nope}"

@@ -1,0 +1,16 @@
+server.name: orders
+
+// in quotes `{#…}` puts there the scalar a call gives, here an environment variable that is not set, and its default
+log: "{#env(name: "PSI_EXAMPLE_UNSET", default: "/var/log")}/{$server.name}.log"
+
+// its arguments are read as outside quotes: a quote or a brace in a string argument closes nothing
+brace: "<{#prop(name: "psi.example.unset", default: "}\"")}>"
+
+// a call that gives nothing reads as the empty string, as an optional substitution that finds nothing does
+suffix: "orders{#env(name: "PSI_EXAMPLE_UNSET", optional: true)}"
+
+// in a triple-quoted string too; `\{` writes a `{` that opens nothing
+banner:
+  """
+  Logging to {#env(name: "PSI_EXAMPLE_UNSET", default: "/var/log")}, \{#not a call}
+  """

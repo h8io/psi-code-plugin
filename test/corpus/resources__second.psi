@@ -1,2 +1,2 @@
-a: ${psi-test-y}
+a: $psi-test-y
 c { p: 1 }

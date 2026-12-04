@@ -63,13 +63,14 @@ a value by the same rule, and `grammar.test.ts` holds it to the lexer on the cor
 - **`src/lexer`** — `lex`: tells a key from a value by looking ahead, as cfg-psi's parser-driven lexer decides by
   mode. A multi-line token is one token, and the only state is being inside a dotted key, so lexing can restart at any
   token in state 0. `scan.ts` holds the scanning the lexer and `interpolation.ts` share; `interpolation.ts` finds
-  substitutions, their path steps and escapes inside a token's text. Characters are UTF-16 code units, as Java's
-  `char`s are in psi-idea-plugin.
+  substitutions, their path steps, calls in quotes and escapes inside a token's text; a call's arguments are lexed
+  again by `lex`, as outside quotes. Characters are UTF-16 code units, as Java's `char`s are in psi-idea-plugin.
 - **`src/parser`** — `parse`, on `Builder`, a small `PsiBuilder` (mark, done, precede, rollback): indentation read as
   format.md §4 says. `tree.ts` is the tree, significant tokens as its leaves; `elements.ts` the accessors that
   psi-idea-plugin's `PsiCfgElements` are.
 - **`src/features`** — each feature as a function of the parsed source giving plain data, offsets in UTF-16 code
-  units: `check`, `highlight`, `folding`, `structure`, `navigation` (definition and completion), `resolver`.
+  units: `check`, `highlight`, `folding`, `structure`, `navigation` (definition and completion), `resolver` (a path
+  looked up as merging would, a relative one, `$.x`, from its container found as a path from the root).
 - **`src/extension.ts`** — the only file that imports `vscode`: it turns that data into VS Code's types and registers
   the providers. Keep the features free of `vscode`, so that `node --test` runs them.
 

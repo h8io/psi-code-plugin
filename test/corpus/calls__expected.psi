@@ -1,0 +1,6 @@
+server:
+  name: orders
+log: /var/log/orders.log
+brace: "<}\">"
+suffix: orders
+banner: "Logging to /var/log, \{#not a call}"

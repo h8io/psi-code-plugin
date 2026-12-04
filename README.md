@@ -8,23 +8,26 @@ files `.psi`, `.ψ` and `.Ψ`. It works in VSCodium and other editors that insta
 
 ## Features
 
-- Syntax highlighting. Substitutions, escapes and the markers of a block string are coloured inside values, and a key
-  is told from a value the way the format tells them: `url: http://host:8080` is one value.
+- Syntax highlighting. Substitutions, calls in quotes (`{#env(…)}`), escapes and the markers of a block string are
+  coloured inside values, and a key is told from a value the way the format tells them: `url: http://host:8080` is one
+  value.
 - Syntax errors as cfg-psi itself reports them, with its messages and hints. It is the same parser, compiled to
   JavaScript (`@h8io/psi`).
 - Outline, and folding of maps, sequences, blocks opened by indentation, block strings and comments.
-- Go to the keys a substitution refers to, `${server.port}` or `$server.port`. Completion of keys in a substitution,
-  and of directive names after `#`.
+- Go to the keys a substitution refers to, `$server.port` or `"{$server.port}"`, relative ones (`$.port`, `$..host`)
+  included. Completion of keys in a substitution, and of directive names after `#`.
 - `//` and nested `/* */` comments, bracket and quote matching.
 
 ## What it does not see
 
-- Errors that only directives and substitutions find: an unknown directive, a missing `#include`, a `${…}` that finds
-  nothing. The editor checks the syntax alone (`check`), reading no file and running nothing.
+- Errors that only directives and substitutions find: an unknown directive, a missing `#include`, a substitution that
+  finds nothing, an error a late call's handler reports. The editor checks the syntax alone (`check`), reading no file
+  and running nothing.
 - A marker or a formatter that plain `Psi` does not know is a warning, not an error: it may be one the application
   registers on its own loader.
 - A substitution is looked up in the file it is written in. What another source, an include, `#prop` or `#env` would
-  bring is not found, and a path that finds nothing is not marked.
+  bring is not found, and a path that finds nothing is not marked. A relative path in a file that is included counts
+  from where it is included, which the file does not know: the editor counts it from the file's own root.
 
 ## Installing
 

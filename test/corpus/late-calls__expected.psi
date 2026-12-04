@@ -1,0 +1,8 @@
+db:
+  name: orders
+  user: orders
+  prefix: PSI_EXAMPLE_ORDERS
+pool:
+  min: 1
+  max: 8
+max: 8

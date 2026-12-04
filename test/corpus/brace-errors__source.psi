@@ -1,0 +1,9 @@
+host: db
+
+// outside quotes a substitution is written with no braces: `${…}` is an error, read as text
+url: ${host}
+hosts: ${host; join(", ")}
+
+// braces around a substitution or a call stand in quotes only
+name: x{$host}.internal
+home: x{#env(name: "HOME")}

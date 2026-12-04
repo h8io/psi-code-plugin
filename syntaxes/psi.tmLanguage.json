@@ -27,6 +27,9 @@
           "include": "#raw-string"
         },
         {
+          "include": "#value-after-colon"
+        },
+        {
           "include": "#key-path"
         },
         {
@@ -155,13 +158,16 @@
       ]
     },
     "scalar": {
-      "comment": "An unquoted scalar, to whitespace, `,`, `]`, `}` or `)`; a substitution in it has its own colours.",
+      "comment": "An unquoted scalar, to whitespace, `,`, `]`, `}` or `)`; a substitution in it has its own colours. `${`, and `{$` or `{#` inside it, open nothing outside quotes: text up to their `}`.",
       "begin": "(?=[^\\s,\\]})])",
       "end": "(?=[\\s,\\]})])|$",
       "name": "string.unquoted.psi",
       "patterns": [
         {
-          "include": "#substitution"
+          "match": "(?:\\$\\{|(?<=[^\\s,\\[{(])\\{[$#])(?:[^}\\\"'\\n]|\\\"(?:[^\\\"\\\\\\n]|\\\\.)*\\\"|'(?:[^'\\\\\\n]|\\\\.)*')*\\}"
+        },
+        {
+          "include": "#bare-substitution"
         }
       ]
     },
@@ -182,11 +188,8 @@
       ]
     },
     "substitution": {
-      "comment": "In an unquoted scalar every $ opens a substitution; in quotes only ${ does.",
+      "comment": "Outside quotes every $ with a path after it is a substitution; ${ is text.",
       "patterns": [
-        {
-          "include": "#braced-substitution"
-        },
         {
           "include": "#bare-substitution"
         }
@@ -206,6 +209,9 @@
         },
         {
           "include": "#braced-substitution"
+        },
+        {
+          "include": "#call"
         }
       ]
     },
@@ -221,8 +227,8 @@
       ]
     },
     "braced-substitution": {
-      "comment": "${path}, ${?path; formatter(…)}",
-      "begin": "\\$\\{\\??",
+      "comment": "In quotes: {$path}, {$?.path; formatter(…)}",
+      "begin": "\\{\\$\\??",
       "end": "\\}|$",
       "beginCaptures": {
         "0": {
@@ -237,29 +243,7 @@
       "contentName": "meta.embedded.substitution.psi",
       "patterns": [
         {
-          "begin": ";",
-          "end": "(?=\\})|$",
-          "beginCaptures": {
-            "0": {
-              "name": "punctuation.separator.formatter.psi"
-            }
-          },
-          "patterns": [
-            {
-              "match": "\\G\\s*([\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\]|\\\\.)*`)",
-              "captures": {
-                "1": {
-                  "name": "entity.name.function.formatter.psi"
-                }
-              }
-            },
-            {
-              "include": "#string"
-            },
-            {
-              "include": "#raw-string"
-            }
-          ]
+          "include": "#formatter"
         },
         {
           "include": "#path"
@@ -281,6 +265,9 @@
         },
         {
           "include": "#braced-substitution"
+        },
+        {
+          "include": "#call"
         }
       ]
     },
@@ -301,8 +288,8 @@
       ]
     },
     "bare-substitution": {
-      "comment": "$path, $?path",
-      "match": "(\\$\\??)((?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)(?:\\.(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)|\\[-?[0-9]+\\])*)",
+      "comment": "$path, $?path, and relative: $.path, $..path, $.[0]",
+      "match": "(\\$\\??)((?:\\.+(?:(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)|\\[-?[0-9]+\\])|(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`))(?:\\.(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)|\\[-?[0-9]+\\])*)",
       "captures": {
         "1": {
           "name": "punctuation.definition.template-expression.begin.psi"
@@ -315,6 +302,95 @@
           ]
         }
       }
+    },
+    "value-after-colon": {
+      "comment": "After `:` or `:=` on its line a word is a value, a `{` in it or after it ordinary: `a: f{1` is one scalar, as the lexer tells it by looking back.",
+      "begin": "(:=?)[ \\t]+(?=(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)(?:\\.(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`))*[ \\t]*\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.separator.key-value.psi"
+        }
+      },
+      "end": "(?=[\\s,\\]})])|$",
+      "patterns": [
+        {
+          "include": "#scalar"
+        }
+      ]
+    },
+    "formatter": {
+      "begin": ";",
+      "end": "(?=\\})|$",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.separator.formatter.psi"
+        }
+      },
+      "patterns": [
+        {
+          "match": "\\G\\s*([\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\]|\\\\.)*`)",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.formatter.psi"
+            }
+          }
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#raw-string"
+        }
+      ]
+    },
+    "call": {
+      "comment": "In quotes: {#name(…)}, {#name(…); formatter(…)}; the arguments are read as outside quotes.",
+      "begin": "(\\{)(#(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)?)",
+      "end": "\\}|$",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.template-expression.begin.psi"
+        },
+        "2": {
+          "name": "keyword.control.directive.psi"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.end.psi"
+        }
+      },
+      "contentName": "meta.embedded.call.psi",
+      "patterns": [
+        {
+          "include": "#formatter"
+        },
+        {
+          "include": "#arguments"
+        }
+      ]
+    },
+    "arguments": {
+      "begin": "\\(",
+      "end": "\\)",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.psi"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parens.psi"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#arguments"
+        },
+        {
+          "include": "#item"
+        }
+      ]
     }
   }
 }

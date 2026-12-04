@@ -1,0 +1,16 @@
+// a path that starts with a dot starts at the block the reference stands in, and each further dot goes a level up;
+// every other path starts at the root
+service:
+  name: orders
+  db:
+    host: db.local
+    url: "jdbc:postgresql://{$.host}/{$..name}"
+  replica:
+    host: replica.local
+    // what an included file refers to with a dot stands beside where it is included
+    #include(file: "parts/pool.psi")*
+  // in a sequence a dot is the sequence: `$.[0]` is an element beside it
+  hosts: [$..db.host, $..replica.host, { first: $..[0] }]
+
+// a copy takes what its original found where it was written
+backup: $service.replica

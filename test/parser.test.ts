@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bracketed, keyPath, ownTag, replaces, textOf } from "../src/parser/elements.ts";
+import { bracketed, keyPath, ownTag, replaces, textOf, valueOf } from "../src/parser/elements.ts";
 import { parse } from "../src/parser/parser.ts";
-import { E, type Child, type Node } from "../src/parser/tree.ts";
+import { descendants, E, type Child, type Node } from "../src/parser/tree.ts";
 import { corpus } from "./corpus.ts";
 
 /** The tree as psi-idea-plugin's ParserTest prints it. */
@@ -131,6 +131,41 @@ test("injections and directives", () => {
           inject $d*
           scalar e
     `),
+  );
+});
+
+test("a directive's arguments are values", () => {
+  const text = 'a: #env(name: x, default { min: 1 }, [1, $b], #e(y), opts: { k: "{$.v}" })';
+  assert.equal(
+    outline(text),
+    dedent(`
+      field a
+        scalar x
+        {map}
+          field min
+            scalar 1
+        [seq]
+          scalar 1
+        scalar y
+        {map}
+          field k
+            scalar "{$.v}"
+    `),
+  );
+  const directive = [...descendants(parse(text).root)].find((n) => n.type === E.DIRECTIVE)!;
+  const args = directive.children
+    .find((c): c is Node => c.kind === "node" && c.type === E.ARGUMENTS)!
+    .children.filter((c): c is Node => c.kind === "node" && c.type === E.ARGUMENT);
+  assert.deepEqual(
+    args.map((a) => {
+      const key = a.children.find((c): c is Node => c.kind === "node" && c.type === E.KEY);
+      return key === undefined ? null : textOf(text, key);
+    }),
+    ["name", "default", null, null, "opts"],
+  );
+  assert.deepEqual(
+    args.map((a) => valueOf(a)?.type),
+    [E.SCALAR, E.MAP, E.SEQUENCE, E.DIRECTIVE, E.MAP],
   );
 });
 

@@ -1,7 +1,7 @@
 /**
- * Scanning shared by the lexer and by what reads substitutions inside a token: each function takes the text, where to
- * start and where the text ends, and gives where what it scans ends. None fails: an unterminated construct ends at the
- * end of its line, or of the text for a block.
+ * Scanning shared by the lexer and by what reads substitutions and calls inside a token: each function takes the text,
+ * where to start and where the text ends, and gives where what it scans ends. None fails: an unterminated construct
+ * ends at the end of its line, or of the text for a block.
  *
  * Characters are UTF-16 code units, as psi-idea-plugin's `Scan` reads Java's `char`s: a letter outside the BMP is not
  * one here either, and cfg-psi reports it.
@@ -62,7 +62,7 @@ export function isWholeKey(s: string, p: number, q: number): boolean {
   return s[p] === "`" ? q - p >= 2 && s[q - 1] === "`" : q > p;
 }
 
-/** `"…"` from after its quote, to after the closing one or to its line's end. */
+/** `"…"` from after its quote, to after the closing one or to its line's end; `{$…}` and `{#…}` skipped whole. */
 export function string(s: string, p: number, end: number): number {
   let q = p;
   while (q < end) {
@@ -75,14 +75,101 @@ export function string(s: string, p: number, end: number): number {
         break;
       case '"':
         return q + 1;
-      case "$":
-        q = at(s, q + 1, end, "{") ? substitution(s, q + 2, end) : q + 1;
+      case "{":
+        q = interpolation(s, q, end);
         break;
       default:
         q++;
     }
   }
   return end;
+}
+
+/** After a `{` in quotes at `p`: past `{$…}` or `{#…}` when it opens one, closed on its line, or past the `{` alone. */
+export function interpolation(s: string, p: number, end: number): number {
+  const close = at(s, p + 1, end, "$") ? closing(s, p + 2, end) : at(s, p + 1, end, "#") ? call(s, p + 2, end) : -1;
+  return close >= 0 ? close + 1 : p + 1;
+}
+
+/** The `}` from `p` on, past literals in quotes, before the end of the line; -1 with none, as cfg-psi skips. */
+export function closing(s: string, p: number, end: number): number {
+  let q = p;
+  while (q < end) {
+    switch (s[q]) {
+      case "\n":
+      case "\r":
+        return -1;
+      case "}":
+        return q;
+      case '"':
+      case "'": {
+        const e = literal(s, q + 1, end, s[q]);
+        if (e < 0) return -1;
+        q = e;
+        break;
+      }
+      default:
+        q++;
+    }
+  }
+  return -1;
+}
+
+/** After the closing quote of a literal from `p` on, a backslash escaping the character after it; -1 with none on the line. */
+function literal(s: string, p: number, end: number, quote: string): number {
+  let q = p;
+  while (q < end) {
+    const c = s[q];
+    if (c === "\n" || c === "\r") return -1;
+    if (c === "\\") q += 2;
+    else if (c === quote) return q + 1;
+    else q++;
+  }
+  return -1;
+}
+
+/**
+ * The `}` closing a call in quotes, from after its `{#`, on its line: its arguments are read as outside quotes, so a
+ * `"` or a `}` in a string among them closes nothing, nor does one of a block or a sequence; -1 with none.
+ */
+export function call(s: string, p: number, end: number): number {
+  let q = p;
+  let depth = 0;
+  while (q < end) {
+    switch (s[q]) {
+      case "\n":
+      case "\r":
+        return -1;
+      case '"':
+        q = string(s, q + 1, end);
+        break;
+      case "'":
+        q = rawString(s, q + 1, end);
+        break;
+      case "`":
+        q = keyEnd(s, q, end);
+        break;
+      case "(":
+      case "[":
+      case "{":
+        depth++;
+        q++;
+        break;
+      case ")":
+      case "]":
+        if (depth > 0) depth--;
+        q++;
+        break;
+      case "}":
+        if (depth === 0) return q;
+        depth--;
+        q++;
+        break;
+      default:
+        q++;
+    }
+  }
+  return -1;
 }
 
 /** `'…'` from after its quote. */
@@ -116,43 +203,9 @@ export function textBlock(s: string, p: number, end: number, quote: '"' | "'"): 
       q += 3;
       while (at(s, q, end, quote)) q++;
       return q;
-    } else if (quote === '"' && c === "$" && at(s, q + 1, end, "{")) {
-      q = substitution(s, q + 2, end);
+    } else if (quote === '"' && c === "{") {
+      q = interpolation(s, q, end);
     } else q++;
-  }
-  return end;
-}
-
-/** A `${…}` from after its `${`, to after its `}`, quotes inside skipped; one line. */
-export function substitution(s: string, p: number, end: number): number {
-  let q = p;
-  let depth = 0;
-  while (q < end) {
-    switch (s[q]) {
-      case "\n":
-      case "\r":
-        return q;
-      case '"':
-        q = string(s, q + 1, end);
-        break;
-      case "'":
-        q = rawString(s, q + 1, end);
-        break;
-      case "`":
-        q = keyEnd(s, q, end);
-        break;
-      case "{":
-        depth++;
-        q++;
-        break;
-      case "}":
-        if (depth === 0) return q + 1;
-        depth--;
-        q++;
-        break;
-      default:
-        q++;
-    }
   }
   return end;
 }
@@ -160,25 +213,41 @@ export function substitution(s: string, p: number, end: number): number {
 /**
  * A path as `Id.path` writes it, from `p`: a key, then `.key` and `[index]` as long as they follow, an index from the
  * end with a `-`; `p` itself when no key starts there. What does not continue the path, a `.` with no key after it, is
- * left out.
+ * left out. Relative, with dots before it, its first step may be an index: `.[0]`; dots with no step after them are no
+ * path.
  */
 export function path(s: string, p: number, end: number): number {
-  if (p >= end || !(isKeyStart(s[p]) || s[p] === "`")) return p;
-  let q = keyEnd(s, p, end);
-  if (!isWholeKey(s, p, q)) return q;
+  let q = p;
+  while (at(s, q, end, ".")) q++;
+  if (q > p && at(s, q, end, "[")) {
+    const i = index(s, q, end);
+    if (i === q) return p;
+    q = i;
+  } else {
+    if (q >= end || !(isKeyStart(s[q]) || s[q] === "`")) return p;
+    const k = keyEnd(s, q, end);
+    if (!isWholeKey(s, q, k)) return k;
+    q = k;
+  }
   while (q < end) {
     if (s[q] === "." && q + 1 < end && (isKeyStart(s[q + 1]) || s[q + 1] === "`")) {
       const k = keyEnd(s, q + 1, end);
       if (!isWholeKey(s, q + 1, k)) return k;
       q = k;
     } else if (s[q] === "[") {
-      let k = q + 1;
-      if (at(s, k, end, "-")) k++;
-      const digits = k;
-      while (k < end && isDigit(s[k])) k++;
-      if (k === digits || !at(s, k, end, "]")) return q;
-      q = k + 1;
+      const i = index(s, q, end);
+      if (i === q) return q;
+      q = i;
     } else return q;
   }
   return q;
+}
+
+/** After an `[index]` at `p`, the index decimal, from the end with a `-`; `p` itself when none stands there. */
+function index(s: string, p: number, end: number): number {
+  let k = p + 1;
+  if (at(s, k, end, "-")) k++;
+  const digits = k;
+  while (k < end && isDigit(s[k])) k++;
+  return k === digits || !at(s, k, end, "]") ? p : k + 1;
 }

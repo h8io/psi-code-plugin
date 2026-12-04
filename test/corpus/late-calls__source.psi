@@ -1,0 +1,15 @@
+// a call with a substitution among its arguments is late: it is made once everything has merged, so that it sees the
+// prefix set below it
+db {
+  name: orders
+  user: #env("{$db.prefix}_USER", default: $db.name)
+  // an optional substitution that finds nothing gives no argument, as if it were left out
+  password: #env("{$db.prefix}_PASSWORD", default: $?db.password-default, optional: true)
+  prefix: PSI_EXAMPLE_ORDERS
+}
+
+// an argument is any value: a default given as a block, written as a field is
+pool: #env(name: PSI_EXAMPLE_UNSET, default { min: 1, max: 8 })
+
+// a lookup through a late call waits for it
+max: $pool.max

@@ -43,7 +43,7 @@
     "semanticTokenTypes": [
       { "id": "psiScalar", "superType": "string", "description": "An unquoted scalar" },
       { "id": "psiNull", "superType": "number", "description": "null, the one reserved word" },
-      { "id": "psiSubstitution", "superType": "keyword", "description": "What a substitution is written with: $, ${, ?, ;, }" },
+      { "id": "psiSubstitution", "superType": "keyword", "description": "What a substitution is written with, $, {$, ?, ;, }, and the braces of a call in quotes" },
       { "id": "psiSpread", "superType": "keyword", "description": "The * that spreads a substitution or a directive" },
       { "id": "psiEscape", "superType": "string", "description": "An escape in a string or a quoted key" }
     ],
@@ -72,7 +72,7 @@
     "package": "node esbuild.mjs --production && vsce package --no-dependencies"
   },
   "devDependencies": {
-    "@h8io/psi": "0.5.1",
+    "@h8io/psi": "0.6.0",
     "@types/node": "24.19.4",
     "@types/vscode": "1.90.0",
     "@vscode/vsce": "4.1.1",

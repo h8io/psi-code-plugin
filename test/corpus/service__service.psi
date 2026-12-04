@@ -7,7 +7,7 @@ server:
 db:
   host: db.internal
   port: 5432
-  url: "jdbc:postgresql://${db.host}:${db.port}/orders"
+  url: "jdbc:postgresql://{$db.host}:{$db.port}/orders"
   pool:
     min: 2
     max: 16

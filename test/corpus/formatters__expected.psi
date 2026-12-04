@@ -11,4 +11,5 @@ pairs:
   - db1+db2+db3
   - - db1|db2|db3
     - last
+replicas: ""
 banner: "Serving db1 and db2 and db3"

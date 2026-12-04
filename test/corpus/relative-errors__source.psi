@@ -1,0 +1,7 @@
+a:
+  // a dot is the block `b` stands in, `a`, and the second the root: a third goes past it
+  b: $...x
+  // in a sequence the first dot is the sequence, and a fourth goes past the root
+  c: [$...x, $....x]
+// dots with nothing after them are no path
+d: $.

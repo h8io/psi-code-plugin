@@ -32,16 +32,6 @@ export function parse(text: string): Parsed {
   return { text, tokens, root: b.root(E.FILE) };
 }
 
-const LITERALS: ReadonlySet<TokenType | undefined> = new Set([
-  T.SCALAR,
-  T.NULL,
-  T.STRING,
-  T.RAW_STRING,
-  T.SUBSTITUTION,
-  T.TEXT_BLOCK,
-  T.RAW_TEXT_BLOCK,
-]);
-
 const SCALARS: ReadonlySet<TokenType | undefined> = new Set([
   T.SCALAR,
   T.NULL,
@@ -268,22 +258,28 @@ class Parsing {
     return this.b.done(directive, E.DIRECTIVE);
   }
 
+  /**
+   * A directive's arguments: each `name: value`, `name { … }` or a value alone, a value being anything a field can hold;
+   * indentation means nothing here, but inside a `{` an argument opens it does as anywhere.
+   */
   private arguments(): void {
     const args = this.b.mark();
     this.b.advance();
     while (!this.b.eof() && this.tok() !== T.RPAREN && this.tok() !== T.RBRACE && this.tok() !== T.RBRACKET) {
       const before = this.b.offset;
-      if (this.tok() === T.COMMA) this.b.advance();
+      if (this.tok() === T.COMMA || this.tok() === T.DASH) this.b.advance();
       else if (this.isKey()) {
         const argument = this.b.mark();
         this.key();
-        if (this.tok() === T.COLON) {
+        if (this.tok() === T.COLON || this.tok() === T.REPLACE) {
           this.b.advance();
-          if (!this.b.atLineStart() && LITERALS.has(this.tok())) this.b.advance();
-        }
+          this.value();
+        } else if (this.tok() === T.LBRACE) this.map();
         this.b.done(argument, E.ARGUMENT);
-      } else if (LITERALS.has(this.tok())) this.leaf(E.ARGUMENT);
-      else this.b.advance();
+      } else {
+        const argument = this.b.mark();
+        if (this.value()) this.b.done(argument, E.ARGUMENT);
+      }
       if (this.b.offset === before && !this.b.eof()) this.b.advance();
     }
     if (this.tok() === T.RPAREN) this.b.advance();

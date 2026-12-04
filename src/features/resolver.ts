@@ -13,6 +13,11 @@ export type PathNode =
  * psi-idea-plugin's `PathResolver`: a key in every field that defines it, dotted keys and repeated blocks alike, since
  * they merge. What only merging other sources, an include or resolution would add is not found; a path that finds
  * nothing here is not an error.
+ *
+ * A relative path, `$.x`, starts at the container the value it is written in stands in, and each further dot goes a
+ * level up (format.md §9): that container is found as a path from the root, so that every field defining it is looked
+ * in. A directive's arguments stand where the directive stands. A source read by `#include` counts from where it is
+ * included, which it does not know: here it counts from its own root, and a path going up past it finds nothing.
  */
 export class PathResolver {
   private readonly text: string;
@@ -39,15 +44,29 @@ export class PathResolver {
     return { kind: "container", container: this.root };
   }
 
-  /** The nodes each step of `path` leads to from the root, one list a step. */
-  walk(path: readonly PathStep[]): PathNode[][] {
-    let nodes: PathNode[] = [this.top];
+  /** The nodes each step of `path` leads to from `start`, the root unless given, one list a step. */
+  walk(path: readonly PathStep[], start: readonly PathNode[] = [this.top]): PathNode[][] {
+    let nodes: readonly PathNode[] = start;
     const result: PathNode[][] = [];
     for (const step of path) {
-      nodes = step.key !== undefined ? this.children(nodes, step.key) : this.index(nodes, step.index);
-      result.push(nodes);
+      const next = step.key !== undefined ? this.children(nodes, step.key) : this.index(nodes, step.index);
+      result.push(next);
+      nodes = next;
     }
     return result;
+  }
+
+  /**
+   * Where a path written in `value` with `up` dots before it starts: the root for none, the container `value` stands in
+   * for one, and one level up for each further dot; undefined where that cannot be told, above the root or in a value
+   * that stands in no tree.
+   */
+  start(value: Node, up: number): PathNode[] | undefined {
+    if (up === 0) return [this.top];
+    const container = containerPath(this.text, value);
+    if (container === undefined || container.length < up - 1) return undefined;
+    const path = container.slice(0, container.length - (up - 1));
+    return path.length === 0 ? [this.top] : this.walk(path)[path.length - 1];
   }
 
   /** The keys found under `nodes`, each name once, with the first key that defines it: for completion. */
@@ -120,5 +139,63 @@ export class PathResolver {
   private asContainer(node: PathNode): PathNode | undefined {
     const value = this.value(node);
     return isNode(value, E.MAP) ? { kind: "container", container: value } : undefined;
+  }
+}
+
+const NOWHERE = { start: 0, end: 0 };
+
+function keyStep(text: string, key: Node): PathStep {
+  return { range: NOWHERE, key: keyName(text, key), index: undefined };
+}
+
+function indexStep(index: number): PathStep {
+  return { range: NOWHERE, key: undefined, index };
+}
+
+/** The path from the root of the node `value` is, as written: a field's value, or an element of a sequence. */
+function nodePath(text: string, value: Node): PathStep[] | undefined {
+  const parent = value.parent;
+  if (parent === undefined) return undefined;
+  switch (parent.type) {
+    case E.INJECTION:
+    case E.ELEMENT:
+      return nodePath(text, parent);
+    case E.FIELD:
+      return containerPath(text, parent)?.concat(keys(parent).map((k) => keyStep(text, k)));
+    case E.SEQUENCE:
+      return nodePath(text, parent)?.concat(indexStep(items(parent).indexOf(value)));
+    default:
+      return undefined;
+  }
+}
+
+/** The path from the root of the container `node` stands in: a field's block, or a sequence. */
+function containerPath(text: string, node: Node): PathStep[] | undefined {
+  const parent = node.parent;
+  if (parent === undefined) return undefined;
+  switch (parent.type) {
+    case E.FILE:
+      return [];
+    case E.INJECTION:
+      return containerPath(text, parent);
+    case E.FIELD:
+      return containerPath(text, parent)?.concat(keys(parent).slice(0, -1).map((k) => keyStep(text, k)));
+    case E.ELEMENT:
+      return parent.parent === undefined ? undefined : nodePath(text, parent.parent);
+    // a field among elements is a block of its own
+    case E.SEQUENCE:
+      return node.type === E.FIELD
+        ? nodePath(text, parent)?.concat(indexStep(items(parent).indexOf(node)))
+        : nodePath(text, parent);
+    case E.MAP:
+      return nodePath(text, parent);
+    // an argument stands where its directive does
+    case E.ARGUMENT: {
+      let d: Node | undefined = parent.parent;
+      while (d !== undefined && d.type !== E.DIRECTIVE) d = d.parent;
+      return d === undefined ? undefined : containerPath(text, d);
+    }
+    default:
+      return undefined;
   }
 }
