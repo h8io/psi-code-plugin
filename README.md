@@ -1,6 +1,7 @@
 # Ψ (Psi) for VS Code
 
 [![build](https://github.com/h8io/psi-code-plugin/actions/workflows/build.yaml/badge.svg)](https://github.com/h8io/psi-code-plugin/actions/workflows/build.yaml)
+[![VS Code Marketplace](https://vsmarketplacebadges.dev/version-short/H8IO.psi.svg?label=VS%20Code%20Marketplace)](https://marketplace.visualstudio.com/items?itemName=H8IO.psi)
 
 A VS Code extension for [Psi](https://cfg.h8.io/psi/), the configuration format of [cfg](https://github.com/h8io/cfg):
 files `.psi`, `.ψ` and `.Ψ`. It works on the web too (vscode.dev, github.dev): it needs no Java.
@@ -30,8 +31,9 @@ files `.psi`, `.ψ` and `.Ψ`. It works on the web too (vscode.dev, github.dev):
 
 ## Installing
 
-From the VS Code Marketplace, as `h8io.psi`. Or take the `.vsix` of a GitHub release, or build it (below), and install
-it with *Extensions → ⋯ → Install from VSIX…*; VSCodium takes it so as well. It needs VS Code 1.90 or later.
+From the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=H8IO.psi), as `h8io.psi`. Or
+take the `.vsix` of a GitHub release, or build it (below), and install it with *Extensions → ⋯ → Install from VSIX…*;
+VSCodium takes it so as well. It needs VS Code 1.90 or later.
 
 ## Building
 
