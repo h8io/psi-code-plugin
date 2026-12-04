@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+# vsce prints the whole error, its stack and cause, rather than its message alone
+env:
+  VSCE_DEBUG: "1"
+
 # The steps follow psi-idea-plugin's release: a GitHub release with the package, then a job of its own that publishes these
 # very bytes to the Marketplace and can be rerun alone.
 jobs:
@@ -15,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ github.event.repository.default_branch }}
@@ -32,7 +36,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
           cache: npm
@@ -49,6 +53,12 @@ jobs:
       - run: npm test
       - run: npm run package
 
+      # what is released, so that the Marketplace's job can be seen to publish these very bytes
+      - name: Show package
+        run: |
+          sha256sum psi-*.vsix
+          unzip -l psi-*.vsix
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -56,7 +66,7 @@ jobs:
           TAG="${GITHUB_REF#refs/tags/}"
           gh release create "$TAG" "psi-${TAG#v}.vsix" --title "$TAG" --generate-notes --latest
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: extension
           path: "*.vsix"
@@ -72,9 +82,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: extension
       - name: Publish to the VS Code Marketplace
-        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath psi-*.vsix
+        run: |
+          sha256sum psi-*.vsix
+          npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath psi-*.vsix
 
