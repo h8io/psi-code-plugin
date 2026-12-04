@@ -91,23 +91,58 @@ test("comments nest, and stay in scalars", () => {
 });
 
 test("substitutions, in a value and in quotes", () => {
-  assert.deepEqual(scopes("a: ${b.c[0]}").slice(2), [
-    ["${", "punctuation.definition.template-expression.begin"],
+  assert.deepEqual(scopes("a: $b.c[0]").slice(2), [
+    ["$", "punctuation.definition.template-expression.begin"],
     ["b", "variable.other"],
     [".", "punctuation.separator.dot"],
     ["c[0]", "variable.other"],
-    ["}", "punctuation.definition.template-expression.end"],
   ]);
   assert.equal(scopeOf("u: jdbc:$host/db", "host"), "variable.other");
-  assert.equal(scopeOf('s: "x ${y} z"', "y"), "variable.other");
-  // $ alone is text in quotes, and \${ too
+  assert.deepEqual(scopes('s: "x {$y} z"').slice(3, 6), [
+    ["{$", "punctuation.definition.template-expression.begin"],
+    ["y", "variable.other"],
+    ["}", "punctuation.definition.template-expression.end"],
+  ]);
+  // $ alone is text in quotes, ${ too, and \{ escapes the brace
   assert.equal(scopeOf('s: "x $y"', '"x $y"'), "string.quoted.double");
-  assert.equal(scopeOf('s: "\\${y}"', "\\$"), "constant.character.escape");
-  assert.equal(scopeOf("s: '${y}'", "'${y}'"), "string.quoted.single");
+  assert.equal(scopeOf('s: "x ${y}"', '"x ${y}"'), "string.quoted.double");
+  assert.equal(scopeOf('s: "\\{$y}"', "\\{"), "constant.character.escape");
+  assert.equal(scopeOf("s: '{$y}'", "'{$y}'"), "string.quoted.single");
+  // outside quotes braces open nothing
+  assert.equal(scopeOf('a: ${h; join(", ")}', '${h; join(", ")}'), "string.unquoted");
+  assert.equal(scopeOf("a: 5{$h}", "5{$h}"), "string.unquoted");
+});
+
+test("a relative path", () => {
+  assert.deepEqual(scopes("a: $..x[0]").slice(2), [
+    ["$", "punctuation.definition.template-expression.begin"],
+    ["..", "punctuation.separator.dot"],
+    ["x[0]", "variable.other"],
+  ]);
+  assert.equal(scopeOf("a: $.[1]", "[1]"), "variable.other");
+});
+
+test("a call in quotes", () => {
+  const all = scopes('a: "x{#env(name: "H}", default: $.d); join(",")}y"');
+  const at = (piece: string) => all.find(([p]) => p === piece)?.[1];
+  assert.equal(at("#env"), "keyword.control.directive", JSON.stringify(all));
+  assert.equal(at("name"), KEY, JSON.stringify(all));
+  assert.equal(at('"H}"'), "string.quoted.double", JSON.stringify(all));
+  assert.equal(at("d"), "variable.other", JSON.stringify(all));
+  assert.equal(at("join"), "entity.name.function.formatter", JSON.stringify(all));
+  assert.equal(all.at(-1)?.[0], 'y"', JSON.stringify(all));
+  assert.equal(all.at(-1)?.[1], "string.quoted.double", JSON.stringify(all));
+});
+
+test("after a colon a word before a brace is a value", () => {
+  assert.equal(scopeOf("a: f{1", "f{1"), "string.unquoted");
+  assert.equal(scopeOf("a: f{1", "a"), KEY);
+  assert.equal(scopeOf("a { b { c: 1 } }", "b"), KEY);
+  assert.equal(scopeOf("a: { b {} }", "b"), KEY);
 });
 
 test("a formatter and its arguments", () => {
-  const all = scopes('x: ${h; join(", ")}');
+  const all = scopes('x: "{$h; join(", ")}"');
   assert.ok(all.some(([p, s]) => p === "join" && s === "entity.name.function.formatter"), JSON.stringify(all));
   assert.ok(all.some(([p, s]) => p === '", "' && s === "string.quoted.double"), JSON.stringify(all));
 });

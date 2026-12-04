@@ -109,7 +109,10 @@ function name(s: string, p: number, end: number): number {
   return p < end && (Scan.isKeyStart(s[p]) || s[p] === "`") ? Scan.keyEnd(s, p, end) : p;
 }
 
-/** Whether a key path starting at `p` is followed by what makes it one: `:` or `:=` and whitespace, or `{`. */
+/**
+ * Whether a key path starting at `p` is followed by what makes it one: `:` or `:=` and whitespace, or `{` where a key
+ * may stand. After a `:` on its line a word is a value, and a `{` in it ordinary: `a: f{1` is the scalar `f{1`.
+ */
 function isKeyPath(s: string, p: number, end: number): boolean {
   let q = p;
   for (;;) {
@@ -122,7 +125,7 @@ function isKeyPath(s: string, p: number, end: number): boolean {
   }
   while (q < end && (s[q] === " " || s[q] === "\t")) q++;
   if (q >= end) return false;
-  if (s[q] === "{") return true;
+  if (s[q] === "{") return !afterColon(s, p);
   if (s[q] === ":") {
     const next = Scan.at(s, q + 1, end, "=") ? q + 2 : q + 1;
     return next >= end || Scan.isWhitespace(s[next]);
@@ -130,7 +133,21 @@ function isKeyPath(s: string, p: number, end: number): boolean {
   return false;
 }
 
-/** An unquoted scalar: to whitespace, `,`, `}`, `]`, or a `)` it did not open. */
+/**
+ * Whether `:` or `:=` and then spaces or tabs stand right before `p`: a value's position, which the text before it
+ * tells without a state, so that lexing can still restart at any token.
+ */
+function afterColon(s: string, p: number): boolean {
+  let q = p - 1;
+  while (q >= 0 && (s[q] === " " || s[q] === "\t")) q--;
+  if (q === p - 1 || q < 0) return false;
+  return s[q] === ":" || (s[q] === "=" && q > 0 && s[q - 1] === ":");
+}
+
+/**
+ * An unquoted scalar: to whitespace, `,`, `}`, `]`, or a `)` it did not open. A `$path` in it is read whole, a key in
+ * backticks included; one standing alone is a substitution.
+ */
 function scalar(s: string, p: number, end: number): [TokenType, number, number] {
   let q = p;
   let parens = 0;
@@ -149,8 +166,13 @@ function scalar(s: string, p: number, end: number): [TokenType, number, number] 
         parens++;
         q++;
         break;
+      // `${`, and `{$` or `{#` past the start: braces outside quotes open nothing, and cfg-psi reads them as text up
+      // to the `}` closing them on their line
       case "$":
-        q = Scan.at(s, q + 1, end, "{") ? Scan.substitution(s, q + 2, end) : q + 1;
+        q = Scan.at(s, q + 1, end, "{") ? pastBraces(s, q, end) : Math.max(wholeSubstitution(s, q, end), q + 1);
+        break;
+      case "{":
+        q = q > p && (Scan.at(s, q + 1, end, "$") || Scan.at(s, q + 1, end, "#")) ? pastBraces(s, q, end) : q + 1;
         break;
       default:
         if (Scan.isWhitespace(s[q])) break loop;
@@ -164,4 +186,10 @@ function scalar(s: string, p: number, end: number): [TokenType, number, number] 
   if (whole === q - 1 && s[q - 1] === "*") return [T.SUBSTITUTION, q - 1, INITIAL];
   if (q - p === 4 && s.slice(p, q) === "null") return [T.NULL, q, INITIAL];
   return [T.SCALAR, q, INITIAL];
+}
+
+/** After `${`, `{$` or `{#` at `p` in an unquoted scalar: past the `}` closing it on its line, or past the two. */
+function pastBraces(s: string, p: number, end: number): number {
+  const close = Scan.closing(s, p + 2, end);
+  return close >= 0 ? close + 1 : p + 2;
 }

@@ -24,13 +24,13 @@ export const T = {
   TAG: "TAG",
   /** `#name`, the name included; its arguments follow as tokens of their own. */
   DIRECTIVE: "DIRECTIVE",
-  /** An unquoted scalar, which may hold substitutions: `jdbc:${host}/db`. */
+  /** An unquoted scalar, which may hold substitutions: `jdbc:$host/db`. */
   SCALAR: "SCALAR",
   /** `null` in value position, the one reserved word. */
   NULL: "NULL",
-  /** A substitution standing alone as a value: `${a.b}`, `$a.b`, `${?a; join(",")}`. */
+  /** A substitution standing alone as a value: `$a.b`, `$?a`, `$.x`. */
   SUBSTITUTION: "SUBSTITUTION",
-  /** `"…"`, one line, with escapes and substitutions. */
+  /** `"…"`, one line, with escapes, substitutions `{$…}` and calls `{#…}`. */
   STRING: "STRING",
   /** `'…'`, one line, raw. */
   RAW_STRING: "RAW_STRING",

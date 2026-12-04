@@ -1,4 +1,4 @@
-a: ${b}
-c: "x${?psi-test-d}"
+a: $b
+c: "x{$?psi-test-d}"
 b: 1
-e: ${psi-test-e}
+e: $psi-test-e

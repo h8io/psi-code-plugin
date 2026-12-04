@@ -7,6 +7,7 @@ import { Lines } from "../src/features/lines.ts";
 import { complete, definition } from "../src/features/navigation.ts";
 import { outline, type OutlineItem } from "../src/features/structure.ts";
 import { parse } from "../src/parser/parser.ts";
+import { corpus } from "./corpus.ts";
 
 /** The text without its `<caret>`, and where it stood. */
 function caret(withCaret: string): [string, number] {
@@ -24,21 +25,44 @@ function resolvesAt(withCaret: string): string[] {
 }
 
 test("a substitution resolves to the keys that define it", () => {
-  assert.deepEqual(resolvesAt("server {\n  host: h\n  port: 1\n}\nurl: ${server.p<caret>ort}"), ["port@2"]);
-  assert.deepEqual(resolvesAt('server.port: 1\nurl: "x ${ser<caret>ver.port}"'), ["server@0"]);
+  assert.deepEqual(resolvesAt("server {\n  host: h\n  port: 1\n}\nurl: $server.p<caret>ort"), ["port@2"]);
+  assert.deepEqual(resolvesAt('server.port: 1\nurl: "x {$ser<caret>ver.port}"'), ["server@0"]);
   // every field that defines a key, as merging joins them
   assert.deepEqual(resolvesAt("a.port: 1\na { port: 2 }\nb: $a.po<caret>rt"), ["port@0", "port@1"]);
-  assert.deepEqual(resolvesAt("s:\n  - x: 1\n  - z: 2\n    y: 3\nr: ${s[-1].<caret>y}"), ["y@3"]);
-  assert.deepEqual(resolvesAt("a: 1\nb: ${nowh<caret>ere}"), []);
+  assert.deepEqual(resolvesAt('s:\n  - x: 1\n  - z: 2\n    y: 3\nr: "{$s[-1].<caret>y}"'), ["y@3"]);
+  assert.deepEqual(resolvesAt("a: 1\nb: $nowh<caret>ere"), []);
   // the caret at the end of the step, as after typing it
   assert.deepEqual(resolvesAt("a: 1\nb: $a<caret>"), ["a@0"]);
 });
 
+test("a relative path starts where the value stands", () => {
+  assert.deepEqual(resolvesAt("a:\n  x: 9\n  b:\n    y: 1\n    z: $.<caret>y\n"), ["y@3"]);
+  // each further dot a level up
+  assert.deepEqual(resolvesAt("a:\n  x: 9\n  b:\n    y: 1\n    w: $..<caret>x\n"), ["x@1"]);
+  // a dotted key is nested blocks: `a.b.c` stands in `a.b`
+  assert.deepEqual(resolvesAt('a.x: 1\na.b.c: "{$.<caret>x}"\na.b.x: 2\n'), ["x@2"]);
+  // a sequence is the container of its elements, and a block in it of its fields
+  assert.deepEqual(resolvesAt("s:\n  host: h\n  hosts: [{ first: $...<caret>host }]\n"), ["host@1"]);
+  // a call's arguments stand where the call does
+  assert.deepEqual(
+    resolvesAt('db {\n  name: n\n  user: #env("{$.pre<caret>fix}_USER", default: $.name)\n  prefix: P\n}'),
+    ["prefix@3"],
+  );
+  assert.deepEqual(resolvesAt("db {\n  name: n\n  user: #env(x, default: $.na<caret>me)\n}"), ["name@1"]);
+  // and so do those of a call in quotes
+  assert.deepEqual(resolvesAt('db {\n  name: n\n  user: "{#env(x, default: $.na<caret>me)}"\n}'), ["name@1"]);
+  // up past the root finds nothing
+  assert.deepEqual(resolvesAt("a: $..<caret>a"), []);
+});
+
 test("no reference outside a substitution, nor in a raw string", () => {
-  const [text, offset] = caret("a: 1\nb: '${<caret>a}'");
+  const [text, offset] = caret("a: 1\nb: '{$<caret>a}'");
   assert.equal(definition(parse(text), offset), undefined);
   const [text2, offset2] = caret("a: 1\nb: x<caret>y");
   assert.equal(definition(parse(text2), offset2), undefined);
+  // braces outside quotes open nothing
+  const [text3, offset3] = caret("a: 1\nb: ${<caret>a}");
+  assert.equal(definition(parse(text3), offset3), undefined);
 });
 
 function completions(withCaret: string): string[] {
@@ -47,21 +71,30 @@ function completions(withCaret: string): string[] {
 }
 
 test("keys complete in substitutions", () => {
-  assert.deepEqual(completions("server {\n  host: h\n  port: 1\n}\nurl: ${server.<caret>}").sort(), ["host", "port"]);
-  assert.deepEqual(completions("server {\n  host: h\n}\nurl: ${server.h<caret>}"), ["host"]);
-  assert.deepEqual(completions("a: 1\n`b c`: 2\nurl: ${<caret>}").sort(), ["`b c`", "a", "url"]);
-  assert.deepEqual(completions("a: 1\nurl: ${?<caret>}").sort(), ["a", "url"]);
+  assert.deepEqual(completions("server {\n  host: h\n  port: 1\n}\nurl: $server.<caret>").sort(), ["host", "port"]);
+  assert.deepEqual(completions('server {\n  host: h\n}\nurl: "{$server.h<caret>}"'), ["host"]);
+  assert.deepEqual(completions('a: 1\n`b c`: 2\nurl: "{$<caret>}"').sort(), ["`b c`", "a", "url"]);
+  assert.deepEqual(completions('a: 1\nurl: "{$?<caret>}"').sort(), ["a", "url"]);
   assert.deepEqual(completions("a: 1\nurl: $<caret>").sort(), ["a", "url"]);
-  assert.deepEqual(completions('a.b: 1\nurl: "x ${a.<caret>"'), ["b"]);
-  assert.deepEqual(completions("s: [{k: 1}]\nurl: ${s[0].<caret>}"), ["k"]);
-  // `$` alone is text in a string, and an escaped `\${` too
+  assert.deepEqual(completions("a: 1\nurl: $?<caret>").sort(), ["a", "url"]);
+  assert.deepEqual(completions('s: [{k: 1}]\nurl: "{$s[0].<caret>}"'), ["k"]);
+  // `$` alone is text in a string, and an escaped `\{$` too, and `${` outside quotes
   assert.deepEqual(completions('a: 1\nurl: "$<caret>"'), []);
-  assert.deepEqual(completions('a: 1\nurl: "\\${<caret>}"'), []);
-  assert.deepEqual(completions("a: 1\nurl: '${<caret>}'"), []);
+  assert.deepEqual(completions('a: 1\nurl: "\\{$<caret>}"'), []);
+  assert.deepEqual(completions("a: 1\nurl: '{$<caret>}'"), []);
+});
+
+test("keys complete in a relative path, from where it stands", () => {
+  assert.deepEqual(completions('server {\n  host: h\n  url: "{$.<caret>}"\n}').sort(), ["host", "url"]);
+  assert.deepEqual(completions("a:\n  x: 1\n  b:\n    y: $..<caret>\n").sort(), ["b", "x"]);
+  assert.deepEqual(completions("a:\n  x:\n    k: 1\n  y: $.x.<caret>\n"), ["k"]);
+  assert.deepEqual(completions('db {\n  name: n\n  user: "{#env(x, default: $.<caret>)}"\n}').sort(), ["name", "user"]);
+  // up past the root
+  assert.deepEqual(completions("a: $..<caret>"), []);
 });
 
 test("a key completed replaces the whole name under the caret", () => {
-  const [text, offset] = caret("host: 1\nurl: ${ho<caret>st}");
+  const [text, offset] = caret("host: 1\nurl: $ho<caret>st");
   const [c] = complete(parse(text), offset);
   assert.equal(text.slice(c.start, c.end), "host");
 });
@@ -81,6 +114,18 @@ test("check places the loader's errors", () => {
   assert.equal(problems[0].start, 6);
   assert.equal(problems[0].severity, "error");
   assert.ok(problems[0].message.length > 0);
+});
+
+/** cfg-psi's own example: braces around a substitution or a call outside quotes, each reported where it stands. */
+test("check reports braces outside quotes", () => {
+  const text = corpus().find(([name]) => name === "brace-errors__source.psi")![1];
+  const problems = check("source.psi", text, parse(text).tokens);
+  const lines = new Lines(text);
+  assert.deepEqual(
+    problems.map((p) => lines.lineOf(p.start) + 1),
+    [4, 5, 8, 9],
+  );
+  assert.ok(problems[0].message.includes("'${' outside quotes"), problems[0].message);
 });
 
 test("check counts columns in code points", () => {
@@ -145,8 +190,8 @@ function has(all: [HighlightType, string][], type: HighlightType, s: string) {
 }
 
 test("what tokens hold is painted", () => {
-  const all = painted('a: "x\\t${b.c} y"\nb: """< +\n  z\n  """\n');
-  has(all, "psiSubstitution", "${");
+  const all = painted('a: "x\\t{$b.c} y"\nb: """< +\n  z\n  """\n');
+  has(all, "psiSubstitution", "{$");
   has(all, "variable", "b");
   has(all, "variable", "c");
   has(all, "psiSubstitution", "}");
@@ -159,9 +204,9 @@ test("what tokens hold is painted", () => {
 });
 
 test("the formatter and its strings are painted", () => {
-  const all = painted('a: ${?h[0]; join(", ")}\nb: "x${h; join("|")}"\n');
-  assert.deepEqual(all.slice(2, 10), [
-    ["psiSubstitution", "${?"],
+  const all = painted('a: "{$?h[0]; join(", ")}"\nb: "x{$h; join("|")}"\n');
+  assert.deepEqual(all.slice(3, 11), [
+    ["psiSubstitution", "{$?"],
     ["variable", "h"],
     ["variable", "[0]"],
     ["psiSubstitution", "; "],
@@ -170,8 +215,37 @@ test("the formatter and its strings are painted", () => {
     ["string", '", "'],
     ["psiSubstitution", ")}"],
   ]);
-  has(all.slice(10), "function", "join");
-  has(all.slice(10), "string", '"|"');
+  has(all.slice(11), "function", "join");
+  has(all.slice(11), "string", '"|"');
+});
+
+test("a relative path is painted", () => {
+  const all = painted("a: $..x[0]\n");
+  has(all, "psiSubstitution", "$..");
+  has(all, "variable", "x");
+  has(all, "variable", "[0]");
+});
+
+test("a call in quotes is painted", () => {
+  const all = painted('a: "x{#env(name: "H}\\"", default: $.d}); join(",")}y \\{#no}"\n');
+  has(all, "psiSubstitution", "{");
+  has(all, "keyword", "#env");
+  has(all, "property", "name");
+  has(all, "operator", ":");
+  has(all, "string", '"H}');
+  has(all, "psiEscape", '\\"');
+  has(all, "psiSubstitution", "$.");
+  has(all, "variable", "d");
+  has(all, "function", "join");
+  has(all, "string", '","');
+  has(all, "psiEscape", "\\{");
+  assert.ok(!all.some(([t, x]) => t === "keyword" && x === "#no"), JSON.stringify(all));
+  // punctuation among the arguments keeps the editor's colour, as outside quotes
+  assert.ok(!all.some(([, x]) => x === ","), JSON.stringify(all));
+  assert.deepEqual(
+    all.filter(([, x]) => x.includes("(")),
+    [["psiSubstitution", "("]],
+  );
 });
 
 test("spreads, directives, null and keys have their colours", () => {
@@ -184,7 +258,12 @@ test("spreads, directives, null and keys have their colours", () => {
 });
 
 test("highlights come in order and never overlap", () => {
-  for (const text of ['a: "x\\${y} ${z; f("\\n")}"', 'b: """< +\n  \\u0041 ${q}\n  """', "c: `k\\`` d"]) {
+  for (const text of [
+    'a: "x\\{$y} {$z; f("\\n")}"',
+    'b: """< +\n  \\u0041 {$q} {#d(k: "\\t", [$.a])}\n  """',
+    "c: `k\\`` d",
+    'e: "{#x({ y: "{#z("\\n")}" }); f("}")}"',
+  ]) {
     let end = 0;
     for (const h of highlights(text, parse(text).tokens)) {
       assert.ok(h.start >= end && h.end > h.start, `${JSON.stringify(text)}: ${h.start}-${h.end}`);

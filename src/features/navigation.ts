@@ -2,6 +2,7 @@ import * as Interpolation from "../lexer/interpolation.ts";
 import type { PathStep, Substitution } from "../lexer/interpolation.ts";
 import * as Scan from "../lexer/scan.ts";
 import { T, type Token, type TokenType } from "../lexer/tokens.ts";
+import { nodeAt } from "../parser/elements.ts";
 import type { Parsed } from "../parser/parser.ts";
 import { tokenAt } from "./check.ts";
 import { PathResolver } from "./resolver.ts";
@@ -37,7 +38,8 @@ export function definition(parsed: Parsed, offset: number): Definition | undefin
     const index = s.path.findIndex((step) => step.range.start <= rel && rel <= step.range.end);
     if (index < 0) continue;
     const resolver = new PathResolver(parsed.text, parsed.root);
-    const nodes = resolver.walk(s.path.slice(0, index + 1))[index];
+    const start = resolver.start(nodeAt(parsed.root, token.start), s.up) ?? [];
+    const nodes = resolver.walk(s.path.slice(0, index + 1), start)[index];
     const step = s.path[index].range;
     return {
       origin: { start: token.start + step.start, end: token.start + step.end },
@@ -76,30 +78,32 @@ export interface Completion {
  */
 export function complete(parsed: Parsed, offset: number): Completion[] {
   const { text, tokens } = parsed;
-  const before = offset > 0 ? tokenAt(tokens, offset - 1) : undefined;
-  if (before?.type === T.DIRECTIVE) {
+  const previous = offset > 0 ? tokenAt(tokens, offset - 1) : undefined;
+  if (previous?.type === T.DIRECTIVE) {
     return DIRECTIVES.map(([name, detail]) => ({
       insert: name,
       label: "#" + name,
       detail,
       kind: "directive",
-      start: before.start + 1,
-      end: before.end,
+      start: previous.start + 1,
+      end: previous.end,
     }));
   }
   const token = tokenNear(tokens, offset);
   if (token === undefined || !INTERPOLATED.has(token.type) || offset <= token.start) return [];
   const local = text.slice(token.start, token.end);
   const rel = offset - token.start;
-  // the name being typed: from after the `.`, `${` or `$` before it to the end of the name
+  // the name being typed: from after the `.`, `{$` or `$` before it to the end of the name
   let k = rel;
   while (k > 0 && Scan.isKeyPart(local[k - 1])) k--;
   let e = rel;
   while (e < local.length && Scan.isKeyPart(local[e])) e++;
-  const parents = parentsAt(local, token.type, k);
-  if (parents === undefined) return [];
+  const before = parentsAt(local, token.type, k);
+  if (before === undefined) return [];
   const resolver = new PathResolver(text, parsed.root);
-  const nodes = parents.length === 0 ? [resolver.top] : resolver.walk(parents)[parents.length - 1];
+  const start = resolver.start(nodeAt(parsed.root, token.start), before.up);
+  if (start === undefined) return [];
+  const nodes = before.steps.length === 0 ? start : resolver.walk(before.steps, start)[before.steps.length - 1];
   return resolver.keys(nodes).map(([name]) => ({
     insert: Interpolation.quoted(name),
     label: Interpolation.quoted(name),
@@ -110,30 +114,50 @@ export function complete(parsed: Parsed, offset: number): Completion[] {
   }));
 }
 
+/** The path written before a key being completed: how many dots start it, and the steps after them. */
+interface Before {
+  readonly up: number;
+  readonly steps: readonly PathStep[];
+}
+
 /**
- * The path written before a key that starts at `k` in `text`, a token of type `type`: none, from the root, after `${`,
- * `${?`, or `$` and `$?` where those open a substitution; the steps up to a `.` after a path; undefined if `k` is in no
- * substitution's path.
+ * The path written before a key that starts at `k` in `text`, a token of type `type`: none, from the root, right after
+ * `$` or `$?` outside quotes and `{$` or `{$?` in them; relative after the dots that follow those; the steps up to a `.`
+ * after a path. Undefined if `k` is in no substitution's path. In a call's arguments in quotes, as outside quotes.
  */
-function parentsAt(text: string, type: TokenType, k: number): PathStep[] | undefined {
+function parentsAt(text: string, type: TokenType, k: number): Before | undefined {
+  if (type === T.STRING || type === T.TEXT_BLOCK) {
+    for (const call of Interpolation.calls(text, type)) {
+      const args = call.arguments;
+      if (args === undefined || k <= args.start || k >= args.end) continue;
+      let found: Before | undefined;
+      Interpolation.inside(text, args, (token, tokenType, at) => {
+        if (found === undefined && at <= k && k <= at + token.length) found = parentsAt(token, tokenType, k - at);
+      });
+      return found;
+    }
+  }
   const unquoted = type === T.SCALAR || type === T.SUBSTITUTION;
   const opens = (p: number) =>
-    (text[p] === "{" && text[p - 1] === "$" && !escaped(text, p - 1, type)) ||
-    (unquoted && text[p] === "$");
-  if (k > 0 && opens(k - 1)) return [];
-  if (k > 1 && text[k - 1] === "?" && opens(k - 2)) return [];
-  if (k > 0 && text[k - 1] === ".") {
+    p >= 0 &&
+    text[p] === "$" &&
+    (unquoted || (p > 0 && text[p - 1] === "{" && !escaped(text, p - 1, type)));
+  let d = k;
+  while (d > 0 && text[d - 1] === ".") d--;
+  const up = k - d;
+  if (opens(d - 1) || (d > 1 && text[d - 1] === "?" && opens(d - 2))) return { up, steps: [] };
+  if (up === 1) {
     const dot = k - 1;
-    const s = Interpolation.find(text, type).find((sub: Substitution) => sub.range.start < dot && dot <= sub.range.end);
+    const s = Interpolation.find(text, type, false).find((sub: Substitution) => sub.range.start < dot && dot <= sub.range.end);
     if (s === undefined) return undefined;
     const steps = s.path.filter((step) => step.range.end <= dot);
     if (steps.length === 0 || steps[steps.length - 1].range.end !== dot) return undefined;
-    return steps;
+    return { up: s.up, steps };
   }
   return undefined;
 }
 
-/** Whether the `$` at `p` is written `\$` in a quoted string, which makes it text. */
+/** Whether the character at `p` is written after a backslash in a quoted string, which makes it text. */
 function escaped(text: string, p: number, type: TokenType): boolean {
   if (type !== T.STRING && type !== T.TEXT_BLOCK) return false;
   let backslashes = 0;

@@ -1,0 +1,19 @@
+service:
+  name: orders
+  db:
+    host: db.local
+    url: jdbc:postgresql://db.local/orders
+  replica:
+    host: replica.local
+    pool:
+      url: jdbc:postgresql://replica.local/pool
+      size: 4
+  hosts:
+    - db.local
+    - replica.local
+    - first: db.local
+backup:
+  host: replica.local
+  pool:
+    url: jdbc:postgresql://replica.local/pool
+    size: 4

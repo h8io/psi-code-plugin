@@ -25,7 +25,7 @@ export const E = {
   DIRECTIVE: "DIRECTIVE",
   /** A directive's `( … )`. */
   ARGUMENTS: "ARGUMENTS",
-  /** One argument: `name: literal` or a literal alone. */
+  /** One argument: `name: value`, `name { … }` or a value alone. */
   ARGUMENT: "ARGUMENT",
 } as const;
 

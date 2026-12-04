@@ -1,3 +1,4 @@
+import { INITIAL, lex } from "./lexer.ts";
 import * as Scan from "./scan.ts";
 import { T, type TokenType } from "./tokens.ts";
 
@@ -15,71 +16,182 @@ export interface PathStep {
 }
 
 /**
- * A substitution found in a text: its whole range, whether it is optional (`${?…}`), the steps of its path, and the
+ * A substitution found in a text: its whole range, whether it is optional (`$?…`), how many dots start its path (0 for
+ * one from the root, 1 for `$.x`, which starts at the container the value stands in), the steps of its path, and the
  * range of the formatter's name after the `;`, if any.
  */
 export interface Substitution {
   readonly range: Range;
   readonly optional: boolean;
+  readonly up: number;
   readonly path: readonly PathStep[];
   readonly formatter: Range | undefined;
 }
 
 /**
- * Where a substitution starting at `p` ends if it runs to `q` or one before it: `${…}`, or `$path`, `$?path`; `-1` when
- * the text from `p` is none.
+ * A call in quotes, `{#name(…)}` or `{#name(…); f(…)}`: its whole range, the directive's `#name`, its arguments with
+ * their parentheses if written, and the range of the formatter's name, if any.
  */
+export interface Call {
+  readonly range: Range;
+  readonly directive: Range;
+  readonly arguments: Range | undefined;
+  readonly formatter: Range | undefined;
+}
+
+/** Where a substitution `$path` or `$?path` starting at `p` ends, short of `q`; `-1` when the text from `p` is none. */
 export function wholeSubstitution(s: string, p: number, q: number): number {
   if (p >= q || s[p] !== "$") return -1;
-  if (Scan.at(s, p + 1, q, "{")) return Scan.substitution(s, p + 2, q);
   const start = Scan.at(s, p + 1, q, "?") ? p + 2 : p + 1;
   const e = Scan.path(s, start, q);
   return e === start ? -1 : e;
 }
 
+function quotedType(type: TokenType): boolean {
+  return type === T.STRING || type === T.TEXT_BLOCK;
+}
+
 /**
- * The substitutions in `text`, a token of type `type`: in an unquoted scalar or a substitution every `$` opens one,
- * `${…}` or `$path`; in `"…"` and `"""…"""` only `${`, an escaped `\${` being text; in a raw string none.
+ * The substitutions in `text`, a token of type `type`, those in the arguments of its calls included: in an unquoted
+ * scalar or a substitution every `$` with a path after it is one; in `"…"` and `"""…"""` every `{$…}`; in a raw string
+ * none. Those in calls are left out when not `nested`.
  */
-export function find(text: string, type: TokenType): Substitution[] {
-  const quoted = type === T.STRING || type === T.TEXT_BLOCK;
-  const unquoted = type === T.SCALAR || type === T.SUBSTITUTION;
-  if (!quoted && !unquoted) return [];
-  const end = text.length;
+export function find(text: string, type: TokenType, nested = true): Substitution[] {
   const found: Substitution[] = [];
-  let p = type === T.TEXT_BLOCK ? Scan.lineEnd(text, 0, end) : 0;
-  while (p < end) {
-    const c = text[p];
-    if (quoted && c === "\\") {
-      p += 2;
-    } else if (c === "$" && Scan.at(text, p + 1, end, "{")) {
-      const close = Scan.substitution(text, p + 2, end);
-      found.push(braced(text, p, close));
-      p = close;
-    } else if (unquoted && c === "$") {
-      const optional = Scan.at(text, p + 1, end, "?");
-      const start = optional ? p + 2 : p + 1;
-      const e = Scan.path(text, start, end);
-      if (e > start) found.push({ range: { start: p, end: e }, optional, path: steps(text, start, e), formatter: undefined });
-      p = Math.max(e, p + 1);
-    } else p++;
+  if (type === T.SCALAR || type === T.SUBSTITUTION) {
+    let p = 0;
+    while (p < text.length) {
+      const e = text[p] === "$" ? wholeSubstitution(text, p, text.length) : -1;
+      if (e > p) {
+        found.push(bare(text, p, e));
+        p = e;
+      } else p++;
+    }
+  } else if (quotedType(type)) {
+    scan(
+      text,
+      type,
+      (s) => found.push(s),
+      (call) => {
+        if (nested && call.arguments !== undefined)
+          inside(text, call.arguments, (t, tt, at) => found.push(...find(t, tt).map((s) => shift(s, at))));
+      },
+    );
   }
   return found;
 }
 
+/** The calls `{#…}` in `text`, a token of type `type`; nested ones, in their arguments, left out. */
+export function calls(text: string, type: TokenType): Call[] {
+  const found: Call[] = [];
+  if (quotedType(type)) scan(text, type, () => {}, (call) => found.push(call));
+  return found;
+}
+
+/** Each token of the arguments of a call at `range` in `text`, lexed as outside quotes, with where it starts. */
+export function inside(text: string, range: Range, each: (token: string, type: TokenType, at: number) => void): void {
+  for (const token of lex(text, range.start, range.end, INITIAL)) each(text.slice(token.start, token.end), token.type, token.start);
+}
+
+/** The substitutions and the calls in a quoted token, in order, escapes and a block's markers passed over. */
+function scan(text: string, type: TokenType, substitution: (s: Substitution) => void, call: (c: Call) => void): void {
+  const end = text.length;
+  let p = type === T.TEXT_BLOCK ? Scan.lineEnd(text, 0, end) : 0;
+  while (p < end) {
+    const c = text[p];
+    if (c === "\\") p += 2;
+    else if (c === "{" && Scan.at(text, p + 1, end, "$")) {
+      const close = Scan.closing(text, p + 2, end);
+      if (close >= 0) {
+        substitution(braced(text, p, close + 1));
+        p = close + 1;
+      } else p += 2;
+    } else if (c === "{" && Scan.at(text, p + 1, end, "#")) {
+      const close = Scan.call(text, p + 2, end);
+      if (close >= 0) {
+        call(callAt(text, p, close + 1));
+        p = close + 1;
+      } else p += 2;
+    } else p++;
+  }
+}
+
+function bare(text: string, p: number, e: number): Substitution {
+  const optional = Scan.at(text, p + 1, e, "?");
+  const start = optional ? p + 2 : p + 1;
+  const up = dots(text, start, e);
+  return { range: { start: p, end: e }, optional, up, path: steps(text, start + up, e), formatter: undefined };
+}
+
+function dots(text: string, p: number, q: number): number {
+  let k = p;
+  while (k < q && text[k] === ".") k++;
+  return k - p;
+}
+
+/** `{$…}` from `p` to `close`, after its `}`. */
 function braced(text: string, p: number, close: number): Substitution {
   const optional = Scan.at(text, p + 2, close, "?");
   const start = optional ? p + 3 : p + 2;
   const e = Scan.path(text, start, close);
-  let q = e;
-  while (q < close && text[q] !== ";" && text[q] !== "}") q++;
-  let formatter: Range | undefined;
-  if (q < close && text[q] === ";") {
-    let f = q + 1;
-    while (f < close && (text[f] === " " || text[f] === "\t")) f++;
-    if (f < close && (Scan.isKeyStart(text[f]) || text[f] === "`")) formatter = { start: f, end: Scan.keyEnd(text, f, close) };
+  const up = dots(text, start, e);
+  return { range: { start: p, end: close }, optional, up, path: steps(text, start + up, e), formatter: formatter(text, e, close) };
+}
+
+/** `{#…}` from `p` to `close`, after its `}`. */
+function callAt(text: string, p: number, close: number): Call {
+  const name = p + 1;
+  const nameEnd =
+    Scan.at(text, name + 1, close, "`") || (name + 1 < close && Scan.isKeyStart(text[name + 1]))
+      ? Scan.keyEnd(text, name + 1, close)
+      : name + 1;
+  let args: Range | undefined;
+  let q = nameEnd;
+  if (Scan.at(text, q, close, "(")) {
+    // the `)` closing them: a call's own scanning, with the parenthesis as its opening bracket
+    let depth = 0;
+    let k = q;
+    while (k < close - 1) {
+      const c = text[k];
+      if (c === '"') k = Scan.string(text, k + 1, close - 1);
+      else if (c === "'") k = Scan.rawString(text, k + 1, close - 1);
+      else if (c === "`") k = Scan.keyEnd(text, k, close - 1);
+      else if (c === "(" || c === "[" || c === "{") {
+        depth++;
+        k++;
+      } else if (c === ")" || c === "]" || c === "}") {
+        depth--;
+        k++;
+        if (depth === 0) break;
+      } else k++;
+    }
+    args = { start: q, end: k };
+    q = k;
   }
-  return { range: { start: p, end: close }, optional, path: steps(text, start, e), formatter };
+  return { range: { start: p, end: close }, directive: { start: name, end: nameEnd }, arguments: args, formatter: formatter(text, q, close) };
+}
+
+/** The name of a formatter after a `;` from `p` on, before `close`; undefined if none. */
+function formatter(text: string, p: number, close: number): Range | undefined {
+  let q = p;
+  while (q < close && text[q] !== ";" && text[q] !== "}") q++;
+  if (q >= close || text[q] !== ";") return undefined;
+  let f = q + 1;
+  while (f < close && (text[f] === " " || text[f] === "\t")) f++;
+  return f < close && (Scan.isKeyStart(text[f]) || text[f] === "`") ? { start: f, end: Scan.keyEnd(text, f, close) } : undefined;
+}
+
+function shiftRange(r: Range, by: number): Range {
+  return { start: r.start + by, end: r.end + by };
+}
+
+function shift(s: Substitution, by: number): Substitution {
+  return {
+    ...s,
+    range: shiftRange(s.range, by),
+    path: s.path.map((step) => ({ ...step, range: shiftRange(step.range, by) })),
+    formatter: s.formatter === undefined ? undefined : shiftRange(s.formatter, by),
+  };
 }
 
 /** The steps of a path written from `p` to `q`, as `Scan.path` scanned it. */

@@ -34,18 +34,89 @@ test("the block form", () => {
   assert.deepEqual(tokens("tls { on: true }"), ["KEY(tls)", "LBRACE({)", "KEY(on)", "COLON(:)", "SCALAR(true)", "RBRACE(})"]);
 });
 
+/** After a `:` a word followed by `{` is a value, the `{` ordinary in it; where a key may stand it opens a block. */
+test("a brace after a word in a value", () => {
+  assert.deepEqual(tokens("a: f{1"), ["KEY(a)", "COLON(:)", "SCALAR(f{1)"]);
+  assert.deepEqual(tokens("a :=\tf{1"), ["KEY(a)", "REPLACE(:=)", "SCALAR(f{1)"]);
+  assert.deepEqual(tokens('a: x{#env(name: "HOME")}.d'), ["KEY(a)", "COLON(:)", 'SCALAR(x{#env(name: "HOME")}.d)']);
+  assert.deepEqual(tokens("a { b { c: 1 } }"), [
+    "KEY(a)",
+    "LBRACE({)",
+    "KEY(b)",
+    "LBRACE({)",
+    "KEY(c)",
+    "COLON(:)",
+    "SCALAR(1)",
+    "RBRACE(})",
+    "RBRACE(})",
+  ]);
+  assert.deepEqual(tokens("a: { b {} }"), ["KEY(a)", "COLON(:)", "LBRACE({)", "KEY(b)", "LBRACE({)", "RBRACE(})", "RBRACE(})"]);
+  assert.deepEqual(tokens("- k {}"), ["DASH(-)", "KEY(k)", "LBRACE({)", "RBRACE(})"]);
+});
+
 test("substitutions", () => {
-  assert.deepEqual(tokens("a: ${b.c[0]}"), ["KEY(a)", "COLON(:)", "SUBSTITUTION(${b.c[0]})"]);
+  assert.deepEqual(tokens("a: $b.c[0]"), ["KEY(a)", "COLON(:)", "SUBSTITUTION($b.c[0])"]);
   assert.deepEqual(tokens("a: $b*"), ["KEY(a)", "COLON(:)", "SUBSTITUTION($b)", "STAR(*)"]);
   assert.deepEqual(tokens("u: jdbc:$host/db"), ["KEY(u)", "COLON(:)", "SCALAR(jdbc:$host/db)"]);
-  assert.deepEqual(tokens('x: ${h; join(", ")}'), ["KEY(x)", "COLON(:)", 'SUBSTITUTION(${h; join(", ")})']);
+  assert.deepEqual(tokens("a: $?`odd key`"), ["KEY(a)", "COLON(:)", "SUBSTITUTION($?`odd key`)"]);
+});
+
+test("relative paths", () => {
+  assert.deepEqual(tokens("a: $.x"), ["KEY(a)", "COLON(:)", "SUBSTITUTION($.x)"]);
+  assert.deepEqual(tokens("a: $..[0].y"), ["KEY(a)", "COLON(:)", "SUBSTITUTION($..[0].y)"]);
+  assert.deepEqual(tokens("a: $?.x*"), ["KEY(a)", "COLON(:)", "SUBSTITUTION($?.x)", "STAR(*)"]);
+  // dots with nothing after them are no path
+  assert.deepEqual(tokens("a: $."), ["KEY(a)", "COLON(:)", "SCALAR($.)"]);
+});
+
+/** Outside quotes `${`, `{$` and `{#` open nothing: cfg-psi reports them and reads them as text to their `}`. */
+test("braces outside quotes are text", () => {
+  assert.deepEqual(tokens('a: ${h; join(", ")}'), ["KEY(a)", "COLON(:)", 'SCALAR(${h; join(", ")})']);
+  assert.deepEqual(tokens('a: /x{#env(name: "HOME")}.d'), ["KEY(a)", "COLON(:)", 'SCALAR(/x{#env(name: "HOME")}.d)']);
+  assert.deepEqual(tokens("a: 5{$h}"), ["KEY(a)", "COLON(:)", "SCALAR(5{$h})"]);
+  // at the start of a value a `{` opens a block
+  assert.deepEqual(tokens("a: {$b*}"), ["KEY(a)", "COLON(:)", "LBRACE({)", "SUBSTITUTION($b)", "STAR(*)", "RBRACE(})"]);
+});
+
+test("calls in quotes", () => {
+  // a quote or a brace in a call's arguments closes nothing
+  const call = '"<{#prop(name: "p", default: "}\\"")}> {$h; join("}")}"';
+  assert.deepEqual(tokens(`a: ${call}`), ["KEY(a)", "COLON(:)", `STRING(${call})`]);
+  const nested = '"{#d(x: { y: [1, "{#e(z)}"] })}"';
+  assert.deepEqual(tokens(`a: ${nested}`), ["KEY(a)", "COLON(:)", `STRING(${nested})`]);
+  // an escaped `\{` opens nothing, and `${` in quotes is text
+  assert.deepEqual(tokens('a: "\\{#x ${y}"'), ["KEY(a)", "COLON(:)", 'STRING("\\{#x ${y}")']);
+  // a call left open is a `{` and text
+  assert.deepEqual(tokens('a: "{#d(" x'), ["KEY(a)", "COLON(:)", 'STRING("{#d(")', "SCALAR(x)"]);
+  const block = '"""\n  {#d(x: "}\\"")} z\n  """';
+  assert.deepEqual(tokens(`a: ${block}`), ["KEY(a)", "COLON(:)", `TEXT_BLOCK(${block})`]);
+});
+
+test("a directive's arguments are values", () => {
+  assert.deepEqual(tokens("#env(name: x, default { min: 1 }, $a.b)"), [
+    "DIRECTIVE(#env)",
+    "LPAREN(()",
+    "KEY(name)",
+    "COLON(:)",
+    "SCALAR(x)",
+    "COMMA(,)",
+    "KEY(default)",
+    "LBRACE({)",
+    "KEY(min)",
+    "COLON(:)",
+    "SCALAR(1)",
+    "RBRACE(})",
+    "COMMA(,)",
+    "SUBSTITUTION($a.b)",
+    "RPAREN())",
+  ]);
 });
 
 test("strings", () => {
-  assert.deepEqual(tokens("a: \"x \\\" ${y}\"\nb: 'it\\'s'"), [
+  assert.deepEqual(tokens("a: \"x \\\" {$y}\"\nb: 'it\\'s'"), [
     "KEY(a)",
     "COLON(:)",
-    'STRING("x \\" ${y}")',
+    'STRING("x \\" {$y}")',
     "KEY(b)",
     "COLON(:)",
     "RAW_STRING('it\\'s')",

@@ -1,0 +1,12 @@
+// a late call's errors come with the substitutions', once the syntax has none
+hosts: [a, b]
+
+// its handler is given what a substitution finds, here a sequence where #env takes text
+home: #env($hosts)
+
+// a required argument that an optional substitution leaves out is missing
+user: #env($?nowhere)
+
+// a cycle through its arguments is a cycle of substitutions
+a: #env("{$b}")
+b: "{$a}x"
