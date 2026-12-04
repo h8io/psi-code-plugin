@@ -30,8 +30,10 @@ CommonJS, which VS Code loads, `.cjs` on the desktop.
 
 The version is `0.0.0` in `package.json` and comes from the tag at a release: pushing `vX.Y.Z` that points at the head
 of `main` makes `release.yaml` check both, set the version, test, package and create the GitHub release with the
-`.vsix`. A job of its own then publishes that same `.vsix` to the Marketplace (`VSCE_PAT`), and can be rerun alone.
-The publisher `h8io` has to exist on the Marketplace before the first release.
+`.vsix`. A job of its own then publishes that same `.vsix` to the Marketplace, and can be rerun alone. It holds no
+secret: the publisher `h8io` trusts GitHub Actions for `h8io/psi-code-plugin` and `release.yaml` (trusted publishing,
+set on the Marketplace's management page), and `vsce publish --oidc` trades the job's OIDC token for a key; renaming the
+workflow breaks it until the Marketplace is told.
 
 ### Checking a change
 
