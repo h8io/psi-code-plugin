@@ -6,8 +6,8 @@ anything specific to one agent goes in that agent's own file, everything shared 
 ## What this is
 
 A VS Code extension for Ψ (Psi), the configuration format of [cfg](https://github.com/h8io/cfg), published to the VS
-Code Marketplace and to Open VSX (VSCodium, Theia, Gitpod). The format is defined in cfg, in `design/format.md` (the
-design notes, with a decision log) and `docs/psi/` (the user's guide); this repository follows it and never decides it.
+Code Marketplace. The format is defined in cfg, in `design/format.md` (the design notes, with a decision log) and
+`docs/psi/` (the user's guide); this repository follows it and never decides it.
 
 It is the sibling of [psi-idea-plugin](https://github.com/h8io/psi-idea-plugin), the IntelliJ plugin, and ports its
 lexer, parser and features: a change to how the editor reads Psi is made in both, and the two keep the same names
@@ -30,9 +30,8 @@ CommonJS, which VS Code loads, `.cjs` on the desktop.
 
 The version is `0.0.0` in `package.json` and comes from the tag at a release: pushing `vX.Y.Z` that points at the head
 of `main` makes `release.yaml` check both, set the version, test, package and create the GitHub release with the
-`.vsix`. Jobs of their own then publish that same `.vsix` to the Marketplace (`VSCE_PAT`) and to Open VSX
-(`OVSX_PAT`); each can be rerun alone. The publisher `h8io` has to exist on the Marketplace, and the namespace `h8io`
-on Open VSX (`npx ovsx create-namespace h8io`), before the first release.
+`.vsix`. A job of its own then publishes that same `.vsix` to the Marketplace (`VSCE_PAT`), and can be rerun alone.
+The publisher `h8io` has to exist on the Marketplace before the first release.
 
 ### Checking a change
 
