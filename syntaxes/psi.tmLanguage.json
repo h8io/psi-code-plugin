@@ -252,10 +252,17 @@
     },
     "text-block": {
       "name": "string.quoted.triple.psi",
-      "begin": "(\"\"\")(.*)$",
+      "begin": "(\"\"\")([^;]*)(;.*)?$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.annotation.marker.psi"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#chain"
+            }
+          ]
         }
       },
       "end": "\"\"\"\"*",
@@ -273,10 +280,17 @@
     },
     "raw-text-block": {
       "name": "string.quoted.triple.raw.psi",
-      "begin": "(''')(.*)$",
+      "begin": "(''')([^;]*)(;.*)?$",
       "beginCaptures": {
         "2": {
           "name": "storage.type.annotation.marker.psi"
+        },
+        "3": {
+          "patterns": [
+            {
+              "include": "#chain"
+            }
+          ]
         }
       },
       "end": "''''*",
@@ -336,6 +350,17 @@
           }
         },
         {
+          "match": "(~>)\\s*([\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\]|\\\\.)*`)",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.chain.psi"
+            },
+            "2": {
+              "name": "entity.name.function.formatter.psi"
+            }
+          }
+        },
+        {
           "include": "#string"
         },
         {
@@ -389,6 +414,39 @@
         },
         {
           "include": "#item"
+        }
+      ]
+    },
+    "chain": {
+      "comment": "A block's formatter, on its opening line after its markers: `; t1 ~> t2(…)`.",
+      "patterns": [
+        {
+          "match": "(;)\\s*([\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\]|\\\\.)*`)?",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.formatter.psi"
+            },
+            "2": {
+              "name": "entity.name.function.formatter.psi"
+            }
+          }
+        },
+        {
+          "match": "(~>)\\s*([\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\]|\\\\.)*`)",
+          "captures": {
+            "1": {
+              "name": "punctuation.separator.chain.psi"
+            },
+            "2": {
+              "name": "entity.name.function.formatter.psi"
+            }
+          }
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "include": "#raw-string"
         }
       ]
     }

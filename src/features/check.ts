@@ -15,11 +15,11 @@ export interface Problem {
 }
 
 /**
- * A marker or a formatter `Psi` does not know may be one the application registers on its own loader: a warning, as in
- * psi-idea-plugin. Read by the error's kind, which @h8io/psi gives from the version that has it (h8io/cfg#234); before
- * it, every error is an error.
+ * A transformer `Psi` does not know may be one the application registers on its own loader: a warning, as in
+ * psi-idea-plugin. The markers of a block are a closed set, and one that is none of them is an error. Read by the
+ * error's kind.
  */
-const WARNINGS: ReadonlySet<string> = new Set(["UnknownMarker", "UnknownFormatter"]);
+const WARNINGS: ReadonlySet<string> = new Set(["UnknownTransformer"]);
 
 /**
  * The errors cfg-psi finds in the syntax of a source, with its messages and hints, by `check`: nothing read, no

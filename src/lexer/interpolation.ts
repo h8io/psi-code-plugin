@@ -18,25 +18,36 @@ export interface PathStep {
 /**
  * A substitution found in a text: its whole range, whether it is optional (`$?…`), how many dots start its path (0 for
  * one from the root, 1 for `$.x`, which starts at the container the value stands in), the steps of its path, and the
- * range of the formatter's name after the `;`, if any.
+ * ranges of the names of its formatter's links after the `;`, `t1 ~> t2(…)`, none if it has no formatter.
  */
 export interface Substitution {
   readonly range: Range;
   readonly optional: boolean;
   readonly up: number;
   readonly path: readonly PathStep[];
-  readonly formatter: Range | undefined;
+  readonly formatter: readonly Range[];
 }
 
 /**
- * A call in quotes, `{#name(…)}` or `{#name(…); f(…)}`: its whole range, the directive's `#name`, its arguments with
- * their parentheses if written, and the range of the formatter's name, if any.
+ * A call in quotes, `{#name(…)}` or `{#name(…); t1 ~> t2(…)}`: its whole range, the directive's `#name`, its arguments
+ * with their parentheses if written, and the ranges of the names of its formatter's links.
  */
 export interface Call {
   readonly range: Range;
   readonly directive: Range;
   readonly arguments: Range | undefined;
+  readonly formatter: readonly Range[];
+}
+
+/**
+ * The opening line of a block, after its delimiter: the range of its markers, undefined if none, and of its formatter
+ * from the `;` to the end of the line, with the names of its links: `< +` and `; trim ~> upper` in a block opened
+ * `< +; trim ~> upper`.
+ */
+export interface Opening {
+  readonly markers: Range | undefined;
   readonly formatter: Range | undefined;
+  readonly links: readonly Range[];
 }
 
 /** Where a substitution `$path` or `$?path` starting at `p` ends, short of `q`; `-1` when the text from `p` is none. */
@@ -120,7 +131,7 @@ function bare(text: string, p: number, e: number): Substitution {
   const optional = Scan.at(text, p + 1, e, "?");
   const start = optional ? p + 2 : p + 1;
   const up = dots(text, start, e);
-  return { range: { start: p, end: e }, optional, up, path: steps(text, start + up, e), formatter: undefined };
+  return { range: { start: p, end: e }, optional, up, path: steps(text, start + up, e), formatter: [] };
 }
 
 function dots(text: string, p: number, q: number): number {
@@ -148,37 +159,66 @@ function callAt(text: string, p: number, close: number): Call {
   let args: Range | undefined;
   let q = nameEnd;
   if (Scan.at(text, q, close, "(")) {
-    // the `)` closing them: a call's own scanning, with the parenthesis as its opening bracket
-    let depth = 0;
-    let k = q;
-    while (k < close - 1) {
-      const c = text[k];
-      if (c === '"') k = Scan.string(text, k + 1, close - 1);
-      else if (c === "'") k = Scan.rawString(text, k + 1, close - 1);
-      else if (c === "`") k = Scan.keyEnd(text, k, close - 1);
-      else if (c === "(" || c === "[" || c === "{") {
-        depth++;
-        k++;
-      } else if (c === ")" || c === "]" || c === "}") {
-        depth--;
-        k++;
-        if (depth === 0) break;
-      } else k++;
-    }
+    const k = parenthesized(text, q, close - 1);
     args = { start: q, end: k };
     q = k;
   }
   return { range: { start: p, end: close }, directive: { start: name, end: nameEnd }, arguments: args, formatter: formatter(text, q, close) };
 }
 
-/** The name of a formatter after a `;` from `p` on, before `close`; undefined if none. */
-function formatter(text: string, p: number, close: number): Range | undefined {
+/**
+ * Where the arguments opened by the `(` at `p` end, after their `)`, short of `end`: a call's own scanning, with the
+ * parenthesis as its opening bracket.
+ */
+function parenthesized(text: string, p: number, end: number): number {
+  let depth = 0;
+  let k = p;
+  while (k < end) {
+    const c = text[k];
+    if (c === '"') k = Scan.string(text, k + 1, end);
+    else if (c === "'") k = Scan.rawString(text, k + 1, end);
+    else if (c === "`") k = Scan.keyEnd(text, k, end);
+    else if (c === "(" || c === "[" || c === "{") {
+      depth++;
+      k++;
+    } else if (c === ")" || c === "]" || c === "}") {
+      depth--;
+      k++;
+      if (depth === 0) break;
+    } else k++;
+  }
+  return k;
+}
+
+/** The names of the links of a formatter after a `;` from `p` on, before the `}` that `close` follows; none if none. */
+function formatter(text: string, p: number, close: number): Range[] {
   let q = p;
   while (q < close && text[q] !== ";" && text[q] !== "}") q++;
-  if (q >= close || text[q] !== ";") return undefined;
-  let f = q + 1;
-  while (f < close && (text[f] === " " || text[f] === "\t")) f++;
-  return f < close && (Scan.isKeyStart(text[f]) || text[f] === "`") ? { start: f, end: Scan.keyEnd(text, f, close) } : undefined;
+  return q >= close || text[q] !== ";" ? [] : links(text, q + 1, close - 1);
+}
+
+/**
+ * The names of the links of a chain written from `p` on, short of `end`: `t1 ~> t2(…)`, whitespace optional around a
+ * `~>`; it stops where no link follows.
+ */
+function links(text: string, p: number, end: number): Range[] {
+  const names: Range[] = [];
+  let q = spaces(text, p, end);
+  while (q < end && (Scan.isKeyStart(text[q]) || text[q] === "`")) {
+    const e = Scan.keyEnd(text, q, end);
+    names.push({ start: q, end: e });
+    q = spaces(text, e, end);
+    if (Scan.at(text, q, end, "(")) q = spaces(text, parenthesized(text, q, end), end);
+    if (q + 1 < end && text[q] === "~" && text[q + 1] === ">") q = spaces(text, q + 2, end);
+    else break;
+  }
+  return names;
+}
+
+function spaces(text: string, p: number, end: number): number {
+  let q = p;
+  while (q < end && (text[q] === " " || text[q] === "\t")) q++;
+  return q;
 }
 
 function shiftRange(r: Range, by: number): Range {
@@ -190,7 +230,7 @@ function shift(s: Substitution, by: number): Substitution {
     ...s,
     range: shiftRange(s.range, by),
     path: s.path.map((step) => ({ ...step, range: shiftRange(step.range, by) })),
-    formatter: s.formatter === undefined ? undefined : shiftRange(s.formatter, by),
+    formatter: s.formatter.map((r) => shiftRange(r, by)),
   };
 }
 
@@ -292,11 +332,19 @@ export function escapes(text: string, type: TokenType): Range[] {
   return ranges;
 }
 
-/** The range of a block's markers, between its opening delimiter and the end of its line; undefined if none. */
-export function markers(text: string): Range | undefined {
-  if (text.length < 3) return undefined;
+/**
+ * The opening line of a block, `text`, after its delimiter: its markers up to a `;`, and from the `;` to the end of the
+ * line its formatter. Markers hold no `;`, so the first one on the line starts the formatter.
+ */
+export function opening(text: string): Opening {
+  if (text.length < 3) return { markers: undefined, formatter: undefined, links: [] };
   const e = Scan.lineEnd(text, 3, text.length);
-  return e > 3 ? { start: 3, end: e } : undefined;
+  let semicolon = 3;
+  while (semicolon < e && text[semicolon] !== ";") semicolon++;
+  const markers = semicolon > 3 ? { start: 3, end: semicolon } : undefined;
+  return semicolon < e
+    ? { markers, formatter: { start: semicolon, end: e }, links: links(text, semicolon + 1, e) }
+    : { markers, formatter: undefined, links: [] };
 }
 
 /** A key as a path writes it: bare if it can be, in backticks otherwise. */
