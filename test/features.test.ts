@@ -135,16 +135,26 @@ test("check counts columns in code points", () => {
   assert.equal(problems[0].start, text.indexOf("x"));
 });
 
-test("a marker the loader may not know is a warning, once @h8io/psi gives the error's kind", (t) => {
-  const text = 'b: """bang\n  x\n  """\n';
+test("a transformer the loader may not know is a warning, a marker that is none of the four an error", () => {
+  const text = 'b: """; bang\n  x\n  """\nc: "{$b; bang}"\n';
   const problems = check("t.psi", text, parse(text).tokens);
-  assert.equal(problems.length, 1);
-  if (problems[0].kind === undefined) {
-    t.skip("@h8io/psi gives no kind yet (h8io/cfg#234)");
-    return;
+  assert.deepEqual(
+    problems.map((p) => [p.kind, p.severity]),
+    [
+      ["UnknownTransformer", "warning"],
+      ["UnknownTransformer", "warning"],
+    ],
+  );
+  for (const opening of ["|", "bang", "++", "02"]) {
+    const block = `b: """${opening}\n  x\n  """\n`;
+    assert.deepEqual(
+      check("t.psi", block, parse(block).tokens).map((p) => p.severity),
+      ["error"],
+      opening,
+    );
   }
-  assert.equal(problems[0].kind, "UnknownMarker");
-  assert.equal(problems[0].severity, "warning");
+  const clean = 'b: """2+; join(",")\n  x\n  """\n';
+  assert.deepEqual(check("t.psi", clean, parse(clean).tokens), []);
 });
 
 test("folding", () => {
@@ -217,6 +227,41 @@ test("the formatter and its strings are painted", () => {
   ]);
   has(all.slice(11), "function", "join");
   has(all.slice(11), "string", '"|"');
+});
+
+test("every link of a chain is painted", () => {
+  const all = painted('a: "{$h; join(",")~>upper}"\nb: "{#env(X); trim ~> pad(" ")}"\n');
+  has(all, "function", "join");
+  has(all, "string", '","');
+  has(all, "function", "upper");
+  has(all, "function", "trim");
+  has(all, "function", "pad");
+  has(all, "string", '" "');
+});
+
+test("a block's markers and formatter are painted", () => {
+  const raw = "'".repeat(3);
+  const text = `a: """<+; trim ~> pad(";")\n  x\n  """\nb: ${raw}2\n  y\n  ${raw}\nc: """; upper\n  z {$a}\n  """\n`;
+  const all = painted(text);
+  assert.deepEqual(
+    all.filter(([t]) => t !== "property" && t !== "operator" && t !== "string"),
+    [
+      ["decorator", "<+"],
+      ["decorator", "; "],
+      ["function", "trim"],
+      ["decorator", " ~> "],
+      ["function", "pad"],
+      ["decorator", "("],
+      ["decorator", ")"],
+      ["decorator", "2"],
+      ["decorator", "; "],
+      ["function", "upper"],
+      ["psiSubstitution", "{$"],
+      ["variable", "a"],
+      ["psiSubstitution", "}"],
+    ],
+  );
+  has(all, "string", '";"');
 });
 
 test("a relative path is painted", () => {

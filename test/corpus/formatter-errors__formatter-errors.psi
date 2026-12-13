@@ -1,12 +1,16 @@
 hosts: [db1, db2]
 
-// one formatter in a substitution, with no whitespace before the `}`
-twice: "{$hosts; join(","); join(";")}"
+// a formatter follows a `;`, its links each next after a `~>`, and no whitespace stands before the `}`
+arrow: "{$hosts ~> join(",")}"
+semicolon: "{$hosts; join(","); join(";")}"
 spaced: "{$hosts; join(",") }"
 
-// a formatter the loader does not know, and `join` with its argument missing
+// a transformer the loader does not know, and `join` with its argument missing
 unknown: "{$hosts; csv}"
 missing: "{$hosts; join}"
+
+// the types of a chain meet: `join` takes a node, and the `join` before it gives a string
+twice: "{$hosts; join(",") ~> join(";")}"
 
 // a formatter gives text, which injects nothing, after a substitution or a call
 injected: "{$hosts*; join(",")}"
@@ -15,5 +19,7 @@ called: "{#env(HOME)*; join(",")}"
 // it is checked when the source is read, after a call as after a substitution
 calling: "{#env(HOME); csv}"
 // and the same rules after a call
-called-twice: "{#env(HOME); join(","); join(";")}"
+called-twice: "{#env(HOME); join(",") ~> join(";")}"
 called-spaced: "{#env(HOME); join(",") }"
+called-arrow: "{#env(HOME) ~> join(",")}"
+called-semicolon: "{#env(HOME); join(","); join(";")}"

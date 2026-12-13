@@ -70,7 +70,8 @@ type Part = [Range, HighlightType | undefined];
 
 /**
  * The colours of a source: each token's, and inside a token what psi-idea-plugin's `PsiCfgAnnotator` paints, the parts
- * of its substitutions and of its calls, its escapes and a block's markers. Ranges do not overlap and come in order.
+ * of its substitutions and of its calls, its escapes and a block's markers and formatter. Ranges do not overlap and come
+ * in order.
  */
 export function highlights(text: string, tokens: readonly Token[]): Highlight[] {
   const out: Highlight[] = [];
@@ -101,8 +102,12 @@ function overlaps(a: Range, b: Range): boolean {
  */
 function parts(text: string, type: TokenType, base?: HighlightType): Part[] {
   const own: Part[] = [];
-  const blockMarkers = type === T.TEXT_BLOCK || type === T.RAW_TEXT_BLOCK ? Interpolation.markers(text) : undefined;
-  if (blockMarkers !== undefined) own.push([blockMarkers, "decorator"]);
+  if (type === T.TEXT_BLOCK || type === T.RAW_TEXT_BLOCK) {
+    const opening = Interpolation.opening(text);
+    if (opening.markers !== undefined) own.push([opening.markers, "decorator"]);
+    if (opening.formatter !== undefined)
+      own.push(...filled(formatterParts(text, opening.links, opening.formatter.end), opening.formatter, "decorator"));
+  }
   for (const s of Interpolation.find(text, type, false)) own.push(...substitutionParts(text, s));
   for (const call of Interpolation.calls(text, type)) own.push(...callParts(text, call));
   for (const escape of Interpolation.escapes(text, type)) {
@@ -127,7 +132,7 @@ function filled(parts: readonly Part[], range: Range, type: HighlightType): Part
 
 /**
  * A substitution cut into ranges that do not overlap, each with its colour: the keys of its path, the dots between
- * them, the formatter's name and the strings among its arguments; the rest is what it is written with.
+ * them, the names of its formatter's links and the strings among their arguments; the rest is what it is written with.
  */
 export function substitutionParts(text: string, s: Substitution): Part[] {
   const own: Part[] = [];
@@ -138,7 +143,7 @@ export function substitutionParts(text: string, s: Substitution): Part[] {
     }
     own.push([step.range, "variable"]);
   });
-  if (s.formatter !== undefined) own.push(...formatterParts(text, s.formatter, s.range.end));
+  own.push(...formatterParts(text, s.formatter, s.range.end));
   return filled(own, s.range, "psiSubstitution");
 }
 
@@ -155,15 +160,22 @@ export function callParts(text: string, call: Call): Part[] {
       for (const [range, partType] of inner) own.push([{ start: range.start + at, end: range.end + at }, partType]);
     });
   }
-  if (call.formatter !== undefined) own.push(...formatterParts(text, call.formatter, call.range.end));
+  own.push(...formatterParts(text, call.formatter, call.range.end));
   return filled(own, call.range, "psiSubstitution");
 }
 
-/** A formatter's name, and the strings among its arguments up to `end`. */
-function formatterParts(text: string, name: Range, end: number): Part[] {
-  const own: Part[] = [[name, "function"]];
-  let q = name.end;
+/** The names of a formatter's links, and the strings among their arguments up to `end`. */
+function formatterParts(text: string, links: readonly Range[], end: number): Part[] {
+  const own: Part[] = [];
+  let next = 0;
+  let q = links.length > 0 ? links[0].start : end;
   while (q < end) {
+    if (next < links.length && q === links[next].start) {
+      own.push([links[next], "function"]);
+      q = links[next].end;
+      next++;
+      continue;
+    }
     const e = text[q] === '"' ? Scan.string(text, q + 1, end) : text[q] === "'" ? Scan.rawString(text, q + 1, end) : -1;
     if (e > q) {
       own.push([{ start: q, end: e }, "string"]);

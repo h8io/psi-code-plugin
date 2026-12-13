@@ -52,7 +52,7 @@ Two parsers, on purpose, as in psi-idea-plugin.
   `check(name, text)`, which lexes and parses only, and places each error by its line and column, the column in code
   points. The messages and hints are the loader's, so the editor never disagrees with a program loading the file, and
   a change to the syntax reaches the editor with a new `@h8io/psi`. Never re-implement an error check here. An error
-  is read by its `kind` (`UnknownMarker`, …), never by its message.
+  is read by its `kind` (`UnknownTransformer`, …), never by its message.
 
 Highlighting comes in two layers. Semantic tokens (`features/highlight.ts`) come from the lexer and are exact; the
 TextMate grammar (`syntaxes/psi.tmLanguage.json`) colours a file before they arrive and in themes that take none. It

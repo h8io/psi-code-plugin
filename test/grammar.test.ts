@@ -147,6 +147,26 @@ test("a formatter and its arguments", () => {
   assert.ok(all.some(([p, s]) => p === '", "' && s === "string.quoted.double"), JSON.stringify(all));
 });
 
+test("every link of a chain", () => {
+  const all = scopes('x: "{$h; join(",") ~> upper}"');
+  assert.ok(all.some(([p, s]) => p === "join" && s === "entity.name.function.formatter"), JSON.stringify(all));
+  assert.ok(all.some(([p, s]) => p === "upper" && s === "entity.name.function.formatter"), JSON.stringify(all));
+  assert.ok(all.some(([p, s]) => p === "~>" && s === "punctuation.separator.chain"), JSON.stringify(all));
+});
+
+test("a block's formatter, after its markers", () => {
+  for (const delimiter of ['"""', "'".repeat(3)]) {
+    const all = scopes(`a: ${delimiter}< +; trim ~> pad(" ")\n  x\n  ${delimiter}\nb: 2`);
+    const json = JSON.stringify(all);
+    assert.ok(all.some(([p, s]) => p === "< +" && s === "storage.type.annotation.marker"), json);
+    assert.ok(all.some(([p, s]) => p === ";" && s === "punctuation.separator.formatter"), json);
+    assert.ok(all.some(([p, s]) => p === "trim" && s === "entity.name.function.formatter"), json);
+    assert.ok(all.some(([p, s]) => p === "pad" && s === "entity.name.function.formatter"), json);
+    assert.ok(all.some(([p, s]) => p === '" "' && s === "string.quoted.double"), json);
+    assert.equal(all.find(([p]) => p === "b")?.[1], KEY);
+  }
+});
+
 test("a text block spans lines, its markers apart", () => {
   const all = scopes('a: """< +\n  x: 1\n  "q" """"\nb: 2');
   assert.ok(all.some(([p, s]) => p === "< +" && s === "storage.type.annotation.marker"), JSON.stringify(all));
