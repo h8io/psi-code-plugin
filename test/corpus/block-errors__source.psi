@@ -1,0 +1,27 @@
+// the markers are `<`, `>`, `+` and a width in digits, nothing else
+unknown: """|
+  x
+  """
+
+// one marker sets the indent, and each is written once
+conflicting: """<>
+  x
+  """
+twice: """++
+  x
+  """
+
+// a width is written with no leading zero
+zero: """02
+  x
+  """
+
+// a transformer follows a `;` after the markers
+among: """< trim
+  x
+  """
+
+// a `;` takes a formatter
+lone: """<;
+  x
+  """

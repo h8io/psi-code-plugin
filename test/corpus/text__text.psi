@@ -21,3 +21,17 @@ summary: """+
   A long sentence
   written over lines.
   """
+
+// a width strips the indent of the opening line and as many more columns, and keeps the rest
+usage:
+  """2
+      orders [options]
+    Options:
+      -v  verbose
+  """
+
+// markers apply left to right, with or without whitespace between them: the indent stripped, then the lines folded
+title: """<+
+    Orders
+      service
+  """

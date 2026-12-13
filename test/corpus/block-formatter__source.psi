@@ -1,0 +1,12 @@
+hosts: [db1, db2]
+
+// a block's formatter is given the block's value, and a link that fails fails the block: `join` takes a sequence,
+// and a block is text
+list: """<; join(",")
+  db1
+  db2
+  """
+
+// what refers to a block that failed fails with it, unreported; the rest loads
+copy: $list
+first: $hosts[0]
