@@ -35,6 +35,11 @@ secret: the publisher `h8io` trusts GitHub Actions for `h8io/psi-code-plugin` an
 set on the Marketplace's management page), and `vsce publish --oidc` trades the job's OIDC token for a key; renaming the
 workflow breaks it until the Marketplace is told.
 
+Dependabot (`.github/dependabot.yml`) keeps the npm packages and the workflows' actions up to date with a pull
+request each, `@h8io/psi` included. Two stay by hand: `@types/vscode`, which moves with `engines.vscode` (vsce
+packages no types newer than the oldest VS Code claimed, and raising `engines` drops the older ones), and the majors
+of `@types/node`, since the extension runs on the Node inside VS Code, not on the one CI tests with.
+
 ### Checking a change
 
 - `npm run check && npm test && npm run package`, which is what CI runs.

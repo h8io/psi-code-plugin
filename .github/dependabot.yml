@@ -1,0 +1,21 @@
+# The npm packages and the workflows' actions, every day at midnight UTC.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: daily
+      time: "00:00"
+      timezone: Etc/UTC
+    ignore:
+      # moves with engines.vscode, by hand: vsce packages no types newer than the oldest VS Code claimed
+      - dependency-name: "@types/vscode"
+      # the extension runs on the Node inside VS Code, not on the one CI tests with: a new major's API may be missing there
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+      time: "00:00"
+      timezone: Etc/UTC
