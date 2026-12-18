@@ -22,6 +22,8 @@ export const T = {
   DASH: "DASH",
   /** `@name`, the name included. */
   TAG: "TAG",
+  /** `!`, the mark of a secret, before what it marks: a quoted string, a substitution, a call, a block or a sequence. */
+  SECRET: "SECRET",
   /** `#name`, the name included; its arguments follow as tokens of their own. */
   DIRECTIVE: "DIRECTIVE",
   /** An unquoted scalar, which may hold substitutions: `jdbc:$host/db`. */

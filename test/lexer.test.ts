@@ -164,6 +164,28 @@ test("tags, directives and elements", () => {
   ]);
 });
 
+test("`!` marks what is not a bare word, after a tag if any; before a bare word, or followed by a space, it is text", () => {
+  assert.deepEqual(tokens('p: !"x"'), ["KEY(p)", "COLON(:)", "SECRET(!)", 'STRING("x")']);
+  assert.deepEqual(tokens("p: @pg !'x'"), ["KEY(p)", "COLON(:)", "TAG(@pg)", "SECRET(!)", "RAW_STRING('x')"]);
+  assert.deepEqual(tokens("p: !$a.b"), ["KEY(p)", "COLON(:)", "SECRET(!)", "SUBSTITUTION($a.b)"]);
+  assert.deepEqual(tokens("p: !$?.x"), ["KEY(p)", "COLON(:)", "SECRET(!)", "SUBSTITUTION($?.x)"]);
+  assert.deepEqual(tokens("p: !#env(PW)"), ["KEY(p)", "COLON(:)", "SECRET(!)", "DIRECTIVE(#env)", "LPAREN(()", "SCALAR(PW)", "RPAREN())"]);
+  assert.deepEqual(tokens("p: ![a]"), ["KEY(p)", "COLON(:)", "SECRET(!)", "LBRACKET([)", "SCALAR(a)", "RBRACKET(])"]);
+  assert.deepEqual(tokens("p: !{k: v}"), ["KEY(p)", "COLON(:)", "SECRET(!)", "LBRACE({)", "KEY(k)", "COLON(:)", "SCALAR(v)", "RBRACE(})"]);
+  assert.deepEqual(tokens("p: !\n  k: v"), ["KEY(p)", "COLON(:)", "SECRET(!)", "KEY(k)", "COLON(:)", "SCALAR(v)"]);
+  assert.deepEqual(tokens("p: !\r\n  k: v"), ["KEY(p)", "COLON(:)", "SECRET(!)", "KEY(k)", "COLON(:)", "SCALAR(v)"]);
+  assert.deepEqual(tokens("- !"), ["DASH(-)", "SECRET(!)"]);
+  assert.deepEqual(tokens("c { !$a* }"), ["KEY(c)", "LBRACE({)", "SECRET(!)", "SUBSTITUTION($a)", "STAR(*)", "RBRACE(})"]);
+  // a second mark and a mark before a tag are cfg-psi's errors, lexed as marks
+  assert.deepEqual(tokens('a: !!"x"'), ["KEY(a)", "COLON(:)", "SECRET(!)", "SECRET(!)", 'STRING("x")']);
+  assert.deepEqual(tokens('b: !@t "x"'), ["KEY(b)", "COLON(:)", "SECRET(!)", "TAG(@t)", 'STRING("x")']);
+  // text
+  assert.deepEqual(tokens("n: !hunter2"), ["KEY(n)", "COLON(:)", "SCALAR(!hunter2)"]);
+  assert.deepEqual(tokens("n: !$5"), ["KEY(n)", "COLON(:)", "SCALAR(!$5)"]);
+  assert.deepEqual(tokens("n: ! x"), ["KEY(n)", "COLON(:)", "SCALAR(!)", "SCALAR(x)"]);
+  assert.deepEqual(tokens('n: a!"b"'), ["KEY(n)", "COLON(:)", 'SCALAR(a!"b")']);
+});
+
 test("lexing again from the start of any token in the initial state gives the same tokens from there on", () => {
   for (const [name, text] of corpus()) {
     const all = lex(text);

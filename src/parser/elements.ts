@@ -50,10 +50,17 @@ export function ownTag(text: string, node: Node): string | undefined {
   return tag === undefined ? undefined : unquote(textOf(text, tag).slice(1));
 }
 
-/** The tag written right before a value, by name only: `@duration` gives `duration`. */
+/** Whether a field's or an element's value is marked secret, `!` written before it or after the `:` or `-` of a block below. */
+export function ownSecret(node: Node): boolean {
+  return node.children.some((c) => isLeaf(c, T.SECRET));
+}
+
+/** The tag written right before a value, by name only: `@duration` gives `duration`; a secret's `!` may stand between. */
 export function tagBefore(text: string, value: Node): string | undefined {
   const siblings = value.parent?.children ?? [];
-  const before = siblings[siblings.indexOf(value) - 1];
+  let i = siblings.indexOf(value) - 1;
+  if (isLeaf(siblings[i], T.SECRET)) i--;
+  const before = siblings[i];
   return isLeaf(before, T.TAG) ? unquote(textOf(text, before).slice(1)) : undefined;
 }
 

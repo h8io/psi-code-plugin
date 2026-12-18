@@ -13,6 +13,8 @@ files `.psi`, `.ψ` and `.Ψ`. It works on the web too (vscode.dev, github.dev):
   value.
 - Syntax errors as cfg-psi itself reports them, with its messages and hints. It is the same parser, compiled to
   JavaScript (`@h8io/psi`).
+- The mark of a secret, `!`, coloured as a tag is, with a colour of its own, and shown in the outline. `!` before a
+  bare word stays text, as cfg-psi reads it.
 - Outline, and folding of maps, sequences, blocks opened by indentation, block strings and comments.
 - Go to the keys a substitution refers to, `$server.port` or `"{$server.port}"`, relative ones (`$.port`, `$..host`)
   included. Completion of keys in a substitution, and of directive names after `#`.

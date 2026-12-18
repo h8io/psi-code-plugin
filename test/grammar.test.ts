@@ -185,6 +185,27 @@ test("tags, directives, spreads, elements and null", () => {
   assert.equal(scopeOf(text, "null"), "constant.language.null");
 });
 
+test("the mark of a secret, as the lexer tells it", () => {
+  const SECRET = "storage.modifier.secret";
+  assert.equal(scopeOf('p: !"x"', "!"), SECRET);
+  assert.equal(scopeOf('p: !"x"', '"x"'), "string.quoted.double");
+  assert.equal(scopeOf("p: @pg !'x'", "!"), SECRET);
+  assert.equal(scopeOf("p: !$a.b", "!"), SECRET);
+  assert.equal(scopeOf("p: !$.x", "!"), SECRET);
+  assert.equal(scopeOf("p: !#env(PW)", "!"), SECRET);
+  assert.equal(scopeOf("p: ![a]", "!"), SECRET);
+  assert.equal(scopeOf("p: !{k: v}", "!"), SECRET);
+  assert.equal(scopeOf("p: !{k: v}", "k"), KEY);
+  assert.equal(scopeOf("p: !", "!"), SECRET);
+  assert.equal(scopeOf("- !", "!"), SECRET);
+  assert.equal(scopeOf("c { !$a* }", "!"), SECRET);
+  assert.deepEqual(scopes('a: !!"x"').slice(2, 3), [["!!", SECRET]]);
+  assert.equal(scopeOf("n: !hunter2", "!hunter2"), "string.unquoted");
+  assert.equal(scopeOf("n: !$5", "!$5"), "string.unquoted");
+  assert.equal(scopeOf("n: ! x", "!"), "string.unquoted");
+  assert.equal(scopeOf('n: a!"b"', 'a!"b"'), "string.unquoted");
+});
+
 test("on the corpus, the grammar tells keys from values as the lexer does", () => {
   for (const [name, text] of corpus()) {
     // the scope of every character, line by line
@@ -203,6 +224,8 @@ test("on the corpus, the grammar tells keys from values as the lexer does", () =
       const scope = scopeAt[token.start];
       if (token.type === "KEY" || token.type === "QUOTED_KEY")
         assert.ok(scope.endsWith(KEY + ".psi") || scope.includes("comment"), `${name}: key ${text.slice(token.start, token.end)} is ${scope}`);
+      if (token.type === "SECRET")
+        assert.ok(scope.endsWith("storage.modifier.secret.psi"), `${name}: mark at ${token.start} is ${scope}`);
       if (token.type === "SCALAR")
         assert.ok(!scope.endsWith(KEY + ".psi"), `${name}: scalar ${text.slice(token.start, token.end)} is ${scope}`);
     }

@@ -18,7 +18,8 @@ export interface LexedToken extends Token {
  * a word is told by looking ahead instead, by the same rule: a key path is keys joined by dots, followed by a `:` or
  * `:=` with whitespace or the end of the line after it, or by a `{`. Anything else in that place is a value, so
  * `url: http://host:8080` stays one scalar. A multi-line string and a nested comment are one token each, so every token
- * can be lexed from its own start; the only state is being inside a dotted key, where `.` is a token.
+ * can be lexed from its own start; the only state is being inside a dotted key, where `.` is a token. A `!` marking a
+ * secret is a token of its own; before a bare word it is text.
  */
 export function lex(text: string, start = 0, end = text.length, initialState = INITIAL): LexedToken[] {
   const tokens: LexedToken[] = [];
@@ -69,6 +70,7 @@ function token(s: string, p: number, end: number, state: number): [TokenType, nu
       return at(p + 1, "=") ? [T.REPLACE, p + 2, INITIAL] : [T.COLON, p + 1, INITIAL];
   }
   if (c === "-" && (p + 1 >= end || Scan.isWhitespace(s[p + 1]))) return [T.DASH, p + 1, INITIAL];
+  if (c === "!" && marks(s, p + 1, end)) return [T.SECRET, p + 1, INITIAL];
   if (c === "@") return [T.TAG, name(s, p + 1, end), INITIAL];
   if (c === "#") return [T.DIRECTIVE, name(s, p + 1, end), INITIAL];
   if (c === '"' && at(p + 1, '"') && at(p + 2, '"')) return [T.TEXT_BLOCK, Scan.textBlock(s, p + 3, end, '"'), INITIAL];
@@ -102,6 +104,29 @@ function key(s: string, p: number, end: number): [TokenType, number, number] {
   const q = Scan.keyEnd(s, p, end);
   const inPath = Scan.at(s, q, end, ".") && q + 1 < end && (Scan.isKeyStart(s[q + 1]) || s[q + 1] === "`");
   return [s[p] === "`" ? T.QUOTED_KEY : T.KEY, q, inPath ? IN_KEY_PATH : INITIAL];
+}
+
+/**
+ * Whether a `!` before `p` marks what follows it secret, as cfg-psi tells: a value in quotes, a substitution, a call, a
+ * block or a sequence touching it, the end of its line, or a second `!` or a tag, which cfg-psi reports. Before anything
+ * else it is text, as in `!hunter2`.
+ */
+function marks(s: string, p: number, end: number): boolean {
+  if (p >= end || s[p] === "\n" || (s[p] === "\r" && Scan.at(s, p + 1, end, "\n"))) return true;
+  switch (s[p]) {
+    case '"':
+    case "'":
+    case "#":
+    case "{":
+    case "[":
+    case "!":
+    case "@":
+      return true;
+    case "$":
+      return Scan.at(s, p + 1, end, "{") || wholeSubstitution(s, p, end) >= 0;
+    default:
+      return false;
+  }
 }
 
 /** The end of the name of a tag or a directive, whose sign stands before `p`. */

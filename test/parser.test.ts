@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bracketed, keyPath, ownTag, replaces, textOf, valueOf } from "../src/parser/elements.ts";
+import { bracketed, keyPath, ownSecret, ownTag, replaces, tagBefore, textOf, valueOf } from "../src/parser/elements.ts";
 import { parse } from "../src/parser/parser.ts";
 import { descendants, E, type Child, type Node } from "../src/parser/tree.ts";
 import { corpus } from "./corpus.ts";
@@ -18,7 +18,8 @@ function outline(text: string): string {
           "field " +
           (path === undefined ? "" : textOf(text, path)) +
           (replaces(node) ? " :=" : "") +
-          (tag === undefined ? "" : " @" + tag);
+          (tag === undefined ? "" : " @" + tag) +
+          (ownSecret(node) ? " !" : "");
         break;
       }
       case E.MAP:
@@ -27,9 +28,11 @@ function outline(text: string): string {
       case E.SEQUENCE:
         line = bracketed(node) ? "[seq]" : "seq";
         break;
-      case E.ELEMENT:
-        line = "-";
+      case E.ELEMENT: {
+        const tag = ownTag(text, node);
+        line = "-" + (tag === undefined ? "" : " @" + tag) + (ownSecret(node) ? " !" : "");
         break;
+      }
       case E.SCALAR:
         line = "scalar " + textOf(text, node).split("\n")[0];
         break;
@@ -166,6 +169,65 @@ test("a directive's arguments are values", () => {
   assert.deepEqual(
     args.map((a) => valueOf(a)?.type),
     [E.SCALAR, E.MAP, E.SEQUENCE, E.DIRECTIVE, E.MAP],
+  );
+});
+
+test("`!` stands where a tag does: before a value, last on the line of a block's key or `- `, before an injection", () => {
+  const text = dedent(`
+    db.password: @pg !"x"
+    api: !
+      key: k
+      hosts: [a, b]
+    list:
+      - !
+        k: v
+      - !$a
+    c { !$d*, e: 1 }
+    n: !hunter2
+  `);
+  assert.equal(
+    outline(text),
+    dedent(`
+      field db.password @pg !
+        scalar "x"
+      field api !
+        map
+          field key
+            scalar k
+          field hosts
+            [seq]
+              scalar a
+              scalar b
+      field list
+        seq
+          - !
+            map
+              field k
+                scalar v
+          - !
+      field c
+        {map}
+          inject $d*
+          field e
+            scalar 1
+      field n
+        scalar !hunter2
+    `),
+  );
+  const scalar = [...descendants(parse(text).root)].find((n) => n.type === E.SCALAR)!;
+  assert.equal(tagBefore(text, scalar), "pg");
+});
+
+test("a marked injection opens a block as an unmarked one does", () => {
+  assert.equal(
+    outline("a:\n  !$x*\n  b: 1"),
+    dedent(`
+      field a
+        map
+          inject $x*
+          field b
+            scalar 1
+    `),
   );
 });
 

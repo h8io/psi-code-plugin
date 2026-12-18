@@ -21,6 +21,7 @@ export const TOKEN_TYPES = [
   "psiSubstitution",
   "psiSpread",
   "psiEscape",
+  "psiSecret",
 ] as const;
 
 export type HighlightType = (typeof TOKEN_TYPES)[number];
@@ -52,6 +53,7 @@ const COLOURS: Partial<Record<TokenType, [HighlightType, HighlightModifier[]]>> 
   [T.RAW_TEXT_BLOCK]: ["string", []],
   [T.SUBSTITUTION]: ["psiSubstitution", []],
   [T.TAG]: ["decorator", []],
+  [T.SECRET]: ["psiSecret", []],
   [T.DIRECTIVE]: ["keyword", []],
   [T.COLON]: ["operator", []],
   [T.REPLACE]: ["operator", []],
