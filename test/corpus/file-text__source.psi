@@ -1,0 +1,9 @@
+// a file's whole text, one scalar: relative to this source, no extension looked for
+tls.ca: #text(file: "files/ca.pem")
+// a byte order mark at the start is skipped, and nothing else changes
+motd: #text(file: files/motd)
+// a secret, as from the environment: the final line break `echo` wrote stays
+db.password: !#text(file: files/db_password)
+// a part of a string; an optional file not there leaves the field out
+banner: "{#text(file: files/motd)} Version 2."
+extra: #text(file: files/extra.txt, optional: true)

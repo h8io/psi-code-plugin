@@ -1,0 +1,6 @@
+tls:
+  ca: "-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUJ\n-----END CERTIFICATE-----\n"
+motd: "Welcome to orders."
+db:
+  password: !"***"
+banner: "Welcome to orders. Version 2."

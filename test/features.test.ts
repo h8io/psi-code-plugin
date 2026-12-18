@@ -104,7 +104,12 @@ test("directive names complete after #", () => {
   const all = complete(parse(text), offset);
   assert.ok(all.some((c) => c.insert === "include"));
   assert.equal(text.slice(all[0].start, all[0].end), "in");
-  assert.equal(complete(parse("a: #"), 4).length, 5);
+  assert.equal(complete(parse("a: #"), 4).length, 8);
+});
+
+test("@h8io/psi 0.10.1's built-ins complete: text, base64 and now", () => {
+  const all = complete(parse("a: #"), 4).map((c) => c.insert);
+  for (const name of ["text", "base64", "now"]) assert.ok(all.includes(name), name);
 });
 
 test("check places the loader's errors", () => {
