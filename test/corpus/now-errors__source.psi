@@ -1,0 +1,4 @@
+// #now takes an IANA name, UTC, Z or an offset: an abbreviation names no zone
+started: #now(MSK)
+there: #now(zone: "Mars/Olympus")
+local: #now(zone: [UTC])

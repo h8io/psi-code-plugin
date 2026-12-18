@@ -55,8 +55,11 @@ export function definition(parsed: Parsed, offset: number): Definition | undefin
 /** The directives completed after `#`: the built-in ones and those of cfg-psi-yaml and cfg-psi-hocon. */
 export const DIRECTIVES: readonly (readonly [string, string])[] = [
   ["include", "(file: …) — another Psi source"],
+  ["text", "(file: …) — a file's text as one string"],
+  ["base64", "(file: …) — a file's bytes in Base64"],
   ["prop", '("db.host") — a system property, or those under it'],
   ["env", "(HOME) — an environment variable"],
+  ["now", "(UTC) — the moment of the load, in ISO 8601"],
   ["yaml", "(file: …) — a YAML file, with cfg-psi-yaml"],
   ["hocon", "(file: …) — a HOCON file, with cfg-psi-hocon"],
 ];
