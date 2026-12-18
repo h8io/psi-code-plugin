@@ -3,6 +3,7 @@ import {
   isValue,
   items,
   keyPath,
+  ownSecret,
   ownTag,
   textOf,
   valueOf,
@@ -99,7 +100,11 @@ function children(node: Node): Node[] {
 function describe(text: string, node: Node): string | undefined {
   const tag = ownTag(text, node);
   const value = valueOf(node);
-  const parts = [tag === undefined ? undefined : "@" + tag, value === undefined ? undefined : glimpse(text, value)];
+  const parts = [
+    tag === undefined ? undefined : "@" + tag,
+    ownSecret(node) ? "!" : undefined,
+    value === undefined ? undefined : glimpse(text, value),
+  ];
   const joined = parts.filter((p) => p !== undefined).join(" ");
   return joined === "" ? undefined : joined;
 }

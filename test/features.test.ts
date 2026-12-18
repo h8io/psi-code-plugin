@@ -157,6 +157,19 @@ test("a transformer the loader may not know is a warning, a marker that is none 
   assert.deepEqual(check("t.psi", clean, parse(clean).tokens), []);
 });
 
+/** cfg-psi's own example of secrets reads clean, and its errors of the mark are each reported on their line. */
+test("check reads secrets", () => {
+  for (const name of ["secrets__1-reference.psi", "secrets__2-application.psi"]) {
+    const text = corpus().find(([n]) => n === name)![1];
+    assert.deepEqual(check(name, text, parse(text).tokens), [], name);
+  }
+  const text = corpus().find(([name]) => name === "secret-errors__source.psi")![1];
+  const problems = check("source.psi", text, parse(text).tokens);
+  const lines = new Lines(text);
+  assert.deepEqual([...new Set(problems.map((p) => lines.lineOf(p.start) + 1))], [2, 3, 5, 6, 7]);
+  assert.ok(!problems.some((p) => p.message.includes("abc")), problems.map((p) => p.message).join("; "));
+});
+
 test("folding", () => {
   const text = 'a {\n  b: 1\n}\nc:\n  - 1\n  - 2\nd: """\n  x\n  """\n/* x\n */\ne: 1\nf:\n  g: [\n    1\n  ]\n';
   assert.deepEqual(
@@ -186,6 +199,18 @@ test("outline", () => {
   const [server] = outline(text, parsed.root);
   assert.equal(server.kind, "object");
   assert.equal(text.slice(server.selectionStart, server.selectionEnd), "server");
+});
+
+test("the outline shows the mark", () => {
+  const text = 'pw: @pg !"x"\napi: !\n  key: k\nlist:\n  - !$a';
+  const render = (item: OutlineItem, depth: number): string[] => [
+    "  ".repeat(depth) + item.name + (item.detail === undefined ? "" : ` (${item.detail})`),
+    ...item.children.flatMap((c) => render(c, depth + 1)),
+  ];
+  assert.deepEqual(
+    outline(text, parse(text).root).flatMap((i) => render(i, 0)),
+    ['pw (@pg ! "x")', "api (!)", "  key (k)", "list ([1])", "  - (! $a)"],
+  );
 });
 
 function painted(text: string): [HighlightType, string][] {
@@ -300,6 +325,12 @@ test("spreads, directives, null and keys have their colours", () => {
   assert.equal(all.filter(([t, x]) => t === "psiSpread" && x === "*").length, 2);
   has(all, "psiNull", "null");
   has(all, "property", "file");
+});
+
+test("the mark has its colour, and before a bare word it is text", () => {
+  const all = painted('a: !"x"\nb: !x');
+  has(all, "psiSecret", "!");
+  has(all, "psiScalar", "!x");
 });
 
 test("highlights come in order and never overlap", () => {

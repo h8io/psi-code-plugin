@@ -39,6 +39,9 @@
           "include": "#dash"
         },
         {
+          "include": "#secret"
+        },
+        {
           "include": "#tag"
         },
         {
@@ -120,6 +123,10 @@
     "dash": {
       "match": "(?<![^\\s\\[,])-(?=\\s|$)",
       "name": "punctuation.definition.list.begin.psi"
+    },
+    "secret": {
+      "match": "(?<![^\\s\\[{(,!])!(?=$|[\"'#{\\[!@]|\\$(?:\\{|\\??(?:\\.*(?:[\\p{L}_]|`)|\\.+\\[-?[0-9])))",
+      "name": "storage.modifier.secret.psi"
     },
     "tag": {
       "match": "@(?:[\\p{L}_][\\p{L}\\p{Nd}_-]*|`(?:[^`\\\\\\n]|\\\\.)*`)?",

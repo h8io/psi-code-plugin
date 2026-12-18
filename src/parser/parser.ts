@@ -98,7 +98,7 @@ class Parsing {
       this.b.advance();
       this.fieldValue(keyColumn);
     } else if (this.tok() === T.LBRACE) this.map();
-    else if (this.tok() === T.TAG) this.fieldValue(keyColumn);
+    else if (this.marked()) this.fieldValue(keyColumn);
     this.b.done(field, E.FIELD);
   }
 
@@ -119,9 +119,14 @@ class Parsing {
     this.b.done(key, E.KEY);
   }
 
-  /** What follows a `:`: tags, then a value on the same line, or a block indented deeper than the key below it. */
+  /** A tag or the mark of a secret, written before a value or last on the line of a block's key or `- `. */
+  private marked(): boolean {
+    return this.tok() === T.TAG || this.tok() === T.SECRET;
+  }
+
+  /** What follows a `:`: a tag and a mark, then a value on the same line, or a block indented deeper than the key below it. */
   private fieldValue(keyColumn: number): void {
-    while (this.tok() === T.TAG && !this.b.atLineStart()) this.b.advance();
+    while (this.marked() && !this.b.atLineStart()) this.b.advance();
     if (this.b.eof()) return;
     if (this.b.atLineStart()) {
       const column = this.b.column();
@@ -143,10 +148,14 @@ class Parsing {
     this.b.done(map, E.MAP);
   }
 
-  /** Whether the current token is a substitution or a directive followed by `*`. */
+  /** Whether the current token is a substitution or a directive followed by `*`, after a mark if any: `!$a*`. */
   private isInjection(): boolean {
-    if (this.tok() !== T.SUBSTITUTION && this.tok() !== T.DIRECTIVE) return false;
     const probe = this.b.mark();
+    while (this.marked()) this.b.advance();
+    if (this.tok() !== T.SUBSTITUTION && this.tok() !== T.DIRECTIVE) {
+      this.b.rollback(probe);
+      return false;
+    }
     this.b.advance();
     if (this.tok() === T.LPAREN) {
       let depth = 0;
@@ -189,7 +198,7 @@ class Parsing {
     const element = this.b.mark();
     const dashColumn = this.b.column();
     this.b.advance();
-    while (this.tok() === T.TAG && !this.b.atLineStart()) this.b.advance();
+    while (this.marked() && !this.b.atLineStart()) this.b.advance();
     if (this.b.eof()) {
       // nothing after the dash
     } else if (this.b.atLineStart()) {
@@ -201,9 +210,9 @@ class Parsing {
     this.b.done(element, E.ELEMENT);
   }
 
-  /** A value with its tags; false, nothing consumed but the tags, if none starts here. */
+  /** A value with its tag and mark; false, nothing consumed but those, if none starts here. */
   private value(): boolean {
-    while (this.tok() === T.TAG) this.b.advance();
+    while (this.marked()) this.b.advance();
     const token = this.tok();
     if (token === T.LBRACE) this.map();
     else if (token === T.LBRACKET) this.sequence();
