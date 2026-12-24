@@ -74,7 +74,7 @@
     "package": "node esbuild.mjs --production && vsce package --no-dependencies"
   },
   "devDependencies": {
-    "@h8io/psi": "0.10.1",
+    "@h8io/psi": "0.10.2",
     "@types/node": "24.19.5",
     "@types/vscode": "1.90.0",
     "@vscode/vsce": "4.1.1",
