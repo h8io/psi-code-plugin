@@ -186,6 +186,18 @@ test("`!` marks what is not a bare word, after a tag if any; before a bare word,
   assert.deepEqual(tokens('n: a!"b"'), ["KEY(n)", "COLON(:)", 'SCALAR(a!"b")']);
 });
 
+test("`!` marks the block below past whitespace and comments", () => {
+  const marked = (text: string) => tokens(text).includes("SECRET(!)");
+  assert.equal(marked("p: ! \n  k: v"), true);
+  assert.equal(marked("p: ! // c\n  k: v"), true);
+  assert.equal(marked("p: !// c\n  k: v"), true);
+  assert.equal(marked("p: ! /* c */ \t/**/ // d\n  k: v"), true);
+  assert.equal(marked("p: ! /* a /* b */ c */\n  k: v"), true);
+  assert.equal(marked("p: !/* c\n */\n  k: v"), true);
+  assert.equal(marked("n: ! /* c */ x"), false);
+  assert.equal(marked("n: ! /** d */"), false);
+});
+
 test("lexing again from the start of any token in the initial state gives the same tokens from there on", () => {
   for (const [name, text] of corpus()) {
     const all = lex(text);

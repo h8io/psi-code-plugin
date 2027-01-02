@@ -247,6 +247,10 @@ test("a brace closes the blocks indented inside it", () => {
   );
 });
 
+test("a `!` marks the block below past a comment", () => {
+  assert.equal(outline("api: ! // c\n  k: v\nz: 1"), "field api !\n  map\n    field k\n      scalar v\nfield z\n  scalar 1");
+});
+
 // a line that starts with a doc comment starts where the comment does; any other comment is indentation
 test("a doc comment starts its line", () => {
   const sources: [string, string][] = [

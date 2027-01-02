@@ -108,11 +108,11 @@ function key(s: string, p: number, end: number): [TokenType, number, number] {
 
 /**
  * Whether a `!` before `p` marks what follows it secret, as cfg-psi tells: a value in quotes, a substitution, a call, a
- * block or a sequence touching it, the end of its line, or a second `!` or a tag, which cfg-psi reports. Before anything
+ * block or a sequence touching it, the end of its line, past whitespace and comments or not, or a second `!` or a tag, which cfg-psi reports. Before anything
  * else it is text, as in `!hunter2`.
  */
 function marks(s: string, p: number, end: number): boolean {
-  if (p >= end || s[p] === "\n" || (s[p] === "\r" && Scan.at(s, p + 1, end, "\n"))) return true;
+  if (endsLine(s, p, end)) return true;
   switch (s[p]) {
     case '"':
     case "'":
@@ -127,6 +127,39 @@ function marks(s: string, p: number, end: number): boolean {
     default:
       return false;
   }
+}
+
+/** Whether nothing but whitespace and comments stands between `p` and the end of its line, a doc comment being more. */
+function endsLine(s: string, p: number, end: number): boolean {
+  let q = p;
+  while (q < end) {
+    if (s[q] === "\n" || (s[q] === "\r" && Scan.at(s, q + 1, end, "\n")) || s.startsWith("//", q)) return true;
+    if (s[q] === " " || s[q] === "\t") q++;
+    else if (s.startsWith("/*", q)) {
+      if (Scan.at(s, q + 2, end, "*") && !Scan.at(s, q + 3, end, "/")) return false;
+      q = commentEnd(s, q, end);
+      // one with no end, which cfg-psi reports, ends nothing
+      if (q < 0) return false;
+    } else return false;
+  }
+  return true;
+}
+
+/** The end of the block comment, nested ones inside it, that starts at `p`, or -1. */
+function commentEnd(s: string, p: number, end: number): number {
+  let depth = 0;
+  let q = p;
+  while (q + 1 < end) {
+    if (s[q] === "/" && s[q + 1] === "*") depth++;
+    else if (s[q] === "*" && s[q + 1] === "/") depth--;
+    else {
+      q++;
+      continue;
+    }
+    q += 2;
+    if (depth === 0) return q;
+  }
+  return -1;
 }
 
 /** The end of the name of a tag or a directive, whose sign stands before `p`. */
