@@ -171,8 +171,10 @@ test("check reads secrets", () => {
   const text = corpus().find(([name]) => name === "secret-errors__source.psi")![1];
   const problems = check("source.psi", text, parse(text).tokens);
   const lines = new Lines(text);
-  assert.deepEqual([...new Set(problems.map((p) => lines.lineOf(p.start) + 1))], [2, 3, 5, 6, 7]);
-  assert.ok(!problems.some((p) => p.message.includes("abc")), problems.map((p) => p.message).join("; "));
+  assert.deepEqual([...new Set(problems.map((p) => lines.lineOf(p.start) + 1))], [2, 3, 5, 6, 7, 9, 11, 13]);
+  for (const secret of ["abc", "hunter2", "'wo'"]) {
+    assert.ok(!problems.some((p) => p.message.includes(secret)), secret);
+  }
 });
 
 test("folding", () => {
