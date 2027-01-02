@@ -247,6 +247,57 @@ test("a brace closes the blocks indented inside it", () => {
   );
 });
 
+test("a `!` marks the block below past a comment", () => {
+  assert.equal(outline("api: ! // c\n  k: v\nz: 1"), "field api !\n  map\n    field k\n      scalar v\nfield z\n  scalar 1");
+});
+
+// a line that starts with a doc comment starts where the comment does; any other comment is indentation
+test("a doc comment starts its line", () => {
+  const sources: [string, string][] = [
+    [
+      "a:\n  /** d */ b: 1\n  c: 2",
+      "field a\n  map\n    field b\n      scalar 1\n    field c\n      scalar 2",
+    ],
+    [
+      "a:\n  /** d\n  e */ b: 1\n  c: 2",
+      "field a\n  map\n    field b\n      scalar 1\n    field c\n      scalar 2",
+    ],
+    [
+      "a:\n  x: 1\n/** d */ b: 2",
+      "field a\n  map\n    field x\n      scalar 1\nfield b\n  scalar 2",
+    ],
+    [
+      "/** d */ a:\n  b: 1",
+      "field a\n  map\n    field b\n      scalar 1",
+    ],
+    [
+      "a:\n/** d */ b: 1",
+      "field a\nfield b\n  scalar 1",
+    ],
+    [
+      "a:\n  b:\n  /** d */ c: 1",
+      "field a\n  map\n    field b\n    field c\n      scalar 1",
+    ],
+    [
+      "a:\n  - /** d */ b: 1\n    c: 2",
+      "field a\n  seq\n    -\n      map\n        field b\n          scalar 1\n        field c\n          scalar 2",
+    ],
+    [
+      "a:\n  /* c */ /** d */ b: 1\n          c: 2",
+      "field a\n  map\n    field b\n      scalar 1\n    field c\n      scalar 2",
+    ],
+    [
+      "a:\n      /** d */\n  b: 1\n  c: 2",
+      "field a\n  map\n    field b\n      scalar 1\n    field c\n      scalar 2",
+    ],
+    [
+      "a:\n  /* c */ b: 1\n          c: 2",
+      "field a\n  map\n    field b\n      scalar 1\n    field c\n      scalar 2",
+    ],
+  ];
+  for (const [source, tree] of sources) assert.equal(outline(source), tree, source);
+});
+
 /** Every significant token of the text, once, in order, from the tree's leaves. */
 function leaves(node: Node): Child[] {
   return node.children.flatMap((c) => (c.kind === "node" ? leaves(c) : [c]));

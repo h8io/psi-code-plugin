@@ -194,6 +194,8 @@ test("the mark of a secret, as the lexer tells it", () => {
   assert.equal(scopeOf("p: !$.x", "!"), SECRET);
   assert.equal(scopeOf("p: !#env(PW)", "!"), SECRET);
   assert.equal(scopeOf("p: ![a]", "!"), SECRET);
+  assert.equal(scopeOf("p: ! // c", "!"), SECRET);
+  assert.equal(scopeOf("p: ! /* c */ ", "!"), SECRET);
   assert.equal(scopeOf("p: !{k: v}", "!"), SECRET);
   assert.equal(scopeOf("p: !{k: v}", "k"), KEY);
   assert.equal(scopeOf("p: !", "!"), SECRET);

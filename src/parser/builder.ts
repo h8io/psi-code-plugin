@@ -90,18 +90,39 @@ export class Builder {
     for (let i = this.pos - 1; i >= 0; i--) {
       const token = this.tokens[i];
       if (token.type === "WHITE_SPACE") {
-        for (let k = token.start; k < token.end; k++) {
-          const c = this.text[k];
-          if (c === "\n" || c === "\r") return true;
-        }
+        if (this.breaksLine(token)) return true;
       } else if (isSignificant(token.type)) return false;
     }
     return true;
   }
 
-  /** The column of the current token, from 0, in UTF-16 code units. */
+  /** Whether `space`, a whitespace token, holds a newline. */
+  private breaksLine(space: Token): boolean {
+    return /[\n\r]/.test(this.text.slice(space.start, space.end));
+  }
+
+  /**
+   * Where the current token's item starts: at the first doc comment before the token on its line, if there is one, and
+   * at the token otherwise.
+   */
+  private itemStart(): number {
+    let start = this.offset;
+    for (let i = this.pos - 1; i >= 0; i--) {
+      const token = this.tokens[i];
+      if (token.type === "WHITE_SPACE") {
+        if (this.breaksLine(token)) break;
+      } else if (token.type === "DOC_COMMENT") start = token.start;
+      else if (isSignificant(token.type)) break;
+    }
+    return start;
+  }
+
+  /**
+   * The column the current token's item starts at, from 0, in UTF-16 code units: a doc comment on its line is part of
+   * the item, any other comment of the indentation.
+   */
   column(): number {
-    const offset = this.offset;
+    const offset = this.itemStart();
     let p = offset;
     while (p > 0 && this.text[p - 1] !== "\n" && this.text[p - 1] !== "\r") p--;
     return offset - p;
